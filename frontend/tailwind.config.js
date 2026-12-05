@@ -11,6 +11,7 @@ export default {
         primary: '#F59E0B',
         'primary-foreground': '#1E293B',
         midnight: '#0a1128',
+        ink: '#05081a',
         'midnight-light': '#121d3d',
         'midnight-navy': '#1E293B',
         amber: '#F59E0B',
