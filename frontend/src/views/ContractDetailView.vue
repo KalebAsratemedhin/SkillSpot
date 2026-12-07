@@ -1,730 +1,779 @@
 <template>
   <AppLayout>
-    <div class="w-full max-w-[1280px] mx-auto px-4 md:px-6 lg:px-10 py-6 md:py-10 flex flex-col gap-8 md:gap-10">
-        <div v-if="loading && !contract" class="space-y-6">
-          <div class="h-8 w-1/2 bg-slate-200 rounded-lg animate-pulse" />
-          <div class="rounded-2xl border border-slate-200 bg-white px-6">
-            <SectionLoader :lines="8" />
-          </div>
+    <div class="mx-auto w-full max-w-[1200px] px-4 md:px-6 lg:px-10 py-6 md:py-10">
+      <router-link
+        to="/contracts"
+        class="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-midnight"
+      >
+        <span class="material-symbols-outlined text-[18px]">arrow_back</span>
+        Contracts
+      </router-link>
+
+      <!-- Loading -->
+      <div v-if="loading && !contract" class="space-y-6 animate-pulse">
+        <div class="rounded-2xl border border-slate-200 bg-white p-8 space-y-4">
+          <div class="h-4 w-40 rounded bg-slate-200" />
+          <div class="h-8 w-2/3 rounded-lg bg-slate-200" />
+          <div class="h-4 w-1/3 rounded bg-slate-100" />
         </div>
-        <div v-else-if="!contract" class="text-center py-16">
-          <p class="text-slate-500 mb-4">Contract not found or you don't have access.</p>
-          <Button variant="default" @click="router.push('/contracts')">Back to Contracts</Button>
+        <div class="rounded-2xl border border-slate-200 bg-white px-6">
+          <SectionLoader :lines="6" />
         </div>
-        <div v-else class="space-y-10">
-          <div class="flex flex-col md:flex-row md:items-end justify-between gap-6">
-            <div class="flex flex-col gap-4">
-              <div class="flex items-center gap-3 flex-wrap">
-                <span
-                  :class="[
-                    'text-[10px] font-black px-3 py-1 rounded-full uppercase tracking-widest border',
-                    contract.status === 'ACTIVE' ? 'bg-amber/10 text-amber border-amber/20' : '',
-                    contract.status === 'TERMINATED' || contract.status === 'COMPLETED' ? 'bg-slate-100 text-slate-600 border-slate-200' : '',
-                    contract.status === 'DRAFT' || contract.status === 'PENDING_SIGNATURES' ? 'bg-slate-100 text-slate-500 border-slate-200' : '',
-                  ]"
-                >
-                  {{ contract.status === 'ACTIVE' ? 'Active Contract' : contract.status === 'TERMINATED' ? 'Ended' : contract.status === 'COMPLETED' ? 'Completed' : contract.status.replace(/_/g, ' ') }}
-                </span>
-                <span
-                  class="text-[10px] font-black px-3 py-1 rounded-full uppercase tracking-widest border border-slate-200 bg-white text-slate-600"
-                >
-                  {{ isHourly ? 'Hourly' : 'Fixed price' }}
-                </span>
-                <p class="text-slate-500 text-sm font-mono tracking-tighter">#SS-{{ contract.id.slice(0, 8).toUpperCase() }}</p>
+      </div>
+
+      <!-- Not found -->
+      <div v-else-if="!contract" class="rounded-2xl border border-dashed border-slate-300 bg-white py-16 text-center">
+        <span class="material-symbols-outlined text-4xl text-slate-300">contract</span>
+        <p class="mt-2 font-semibold text-midnight">Contract not found</p>
+        <p class="text-sm text-slate-500 mt-1">It may have been deleted, or you don't have access to it.</p>
+        <Button variant="outline" class="mt-5 rounded-lg" @click="router.push('/contracts')">Back to contracts</Button>
+      </div>
+
+      <div v-else class="space-y-6">
+        <!-- ===== Header ===== -->
+        <section class="rounded-2xl border border-slate-200 bg-white p-5 md:p-8">
+          <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2 text-xs">
+                <span class="rounded-md px-2 py-0.5 font-semibold" :class="statusMeta.cls">{{ statusMeta.label }}</span>
+                <span class="rounded-md bg-slate-100 px-2 py-0.5 font-semibold text-slate-600">{{ isHourly ? 'Hourly' : 'Fixed price' }}</span>
+                <span class="font-mono text-slate-400">#SS-{{ contract.id.slice(0, 8).toUpperCase() }}</span>
               </div>
-              <h1 class="text-midnight text-3xl md:text-4xl font-extrabold tracking-tight leading-none">{{ contractTitle }}</h1>
-            </div>
-            <div class="flex gap-4 flex-wrap">
+              <h1 class="mt-3 text-2xl md:text-3xl font-bold tracking-tight text-midnight">{{ contractTitle }}</h1>
               <router-link
-                v-if="isClient && canPayContract && isFixedPrice && !hasMilestones && !fixedPricePaid"
-                :to="`/payments/contract/${contract.id}`"
+                v-if="linkedJobId"
+                :to="`/jobs/${linkedJobId}`"
+                class="mt-1 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-midnight"
               >
-                <Button variant="default" size="default" class="bg-[#635bff] hover:bg-[#7a73ff] text-white shadow-lg">
-                  <span class="material-symbols-outlined mr-2 text-lg">payments</span>
-                  Pay full amount
-                </Button>
+                <span class="material-symbols-outlined text-[16px]">work</span>
+                {{ contract.job_title || linkedJob?.title || 'View job' }}
               </router-link>
-              <Button
-                variant="default"
-                size="default"
-                class="bg-amber text-midnight hover:bg-amber-dark shadow-lg shadow-amber/20"
-                :disabled="contactLoading"
-                @click="openConversation"
-              >
-                <span v-if="contactLoading" class="material-symbols-outlined mr-2 text-lg animate-spin">refresh</span>
-                <span v-else class="material-symbols-outlined mr-2 text-lg">mail</span>
-                {{ authStore.user?.id === contract.client ? 'Contact Provider' : 'Contact Client' }}
-              </Button>
+
+              <!-- Parties -->
+              <div class="mt-5 flex flex-wrap gap-x-8 gap-y-3">
+                <div v-for="party in parties" :key="party.role" class="flex items-center gap-2.5">
+                  <UserAvatar
+                    :name="party.name"
+                    size-class="size-9"
+                    rounded-class="rounded-full"
+                    fallback-class="bg-slate-100 text-midnight"
+                    text-class="text-xs font-bold"
+                  />
+                  <div class="leading-tight">
+                    <p class="text-[11px] text-slate-500">{{ party.role }}<template v-if="party.isMe"> · You</template></p>
+                    <router-link
+                      v-if="party.link"
+                      :to="party.link"
+                      class="text-sm font-semibold text-midnight hover:underline underline-offset-2"
+                    >{{ party.name }}</router-link>
+                    <p v-else class="text-sm font-semibold text-midnight">{{ party.name }}</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Actions -->
+            <div class="flex flex-wrap items-center gap-2 lg:justify-end shrink-0">
               <Button
                 v-if="canSign"
-                variant="default"
-                size="default"
-                class="bg-emerald-600 text-white hover:bg-emerald-700"
+                class="h-10 rounded-lg"
                 :disabled="signLoading"
                 @click="handleSign"
               >
-                <span v-if="signLoading" class="material-symbols-outlined mr-2 text-lg animate-spin">refresh</span>
-                <span v-else class="material-symbols-outlined mr-2 text-lg">draw</span>
-                Sign Contract
+                <span class="material-symbols-outlined text-[18px]">{{ signLoading ? 'progress_activity' : 'draw' }}</span>
+                Sign contract
+              </Button>
+              <Button
+                v-if="isClient && canPayContract && isFixedPrice && !hasMilestones && !fixedPricePaid"
+                class="h-10 rounded-lg"
+                @click="openPay({ kind: 'fixed', amount: Number(contract.total_amount) })"
+              >
+                <span class="material-symbols-outlined text-[18px]">lock</span>
+                Pay {{ formatMoney(contract.total_amount) }}
               </Button>
               <Button
                 v-if="canCloseContract"
-                variant="default"
-                size="default"
-                class="bg-amber text-midnight hover:bg-amber-dark shadow-lg"
+                class="h-10 rounded-lg"
                 :disabled="closeContractLoading"
                 @click="showCloseContractConfirm = true"
               >
-                <span v-if="closeContractLoading" class="material-symbols-outlined mr-2 text-lg animate-spin">refresh</span>
-                <span v-else class="material-symbols-outlined mr-2 text-lg">check_circle</span>
+                <span class="material-symbols-outlined text-[18px]">check_circle</span>
                 Close contract
               </Button>
               <Button
-                v-if="canEndContract"
                 variant="outline"
-                size="default"
-                class="border-amber/40 text-amber hover:bg-amber/10"
-                :disabled="endContractLoading"
-                @click="showEndContractConfirm = true"
+                class="h-10 rounded-lg"
+                :disabled="contactLoading"
+                @click="openConversation"
               >
-                <span v-if="endContractLoading" class="material-symbols-outlined mr-2 text-lg animate-spin">refresh</span>
-                <span v-else class="material-symbols-outlined mr-2 text-lg">flag</span>
-                End contract (terminate)
+                <span class="material-symbols-outlined text-[18px]">{{ contactLoading ? 'progress_activity' : 'chat' }}</span>
+                Message {{ isClient ? 'provider' : 'client' }}
               </Button>
-              <Button
-                v-if="canDelete"
-                variant="outline"
-                size="default"
-                class="border-red-300 text-red-600 hover:bg-red-50"
-                @click="showDeleteConfirm = true"
-              >
-                <span class="material-symbols-outlined mr-2 text-lg">delete</span>
-                Delete Contract
-              </Button>
+              <div v-if="canEndContract || canDelete" ref="moreMenuRef" class="relative">
+                <button
+                  type="button"
+                  class="size-10 rounded-lg border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50"
+                  aria-label="More actions"
+                  aria-haspopup="menu"
+                  :aria-expanded="moreMenuOpen"
+                  @click="moreMenuOpen = !moreMenuOpen"
+                >
+                  <span class="material-symbols-outlined">more_horiz</span>
+                </button>
+                <div
+                  v-if="moreMenuOpen"
+                  role="menu"
+                  class="absolute right-0 top-full mt-1 z-30 w-52 rounded-lg border border-slate-200 bg-white py-1 shadow-lg"
+                >
+                  <button
+                    v-if="canEndContract"
+                    type="button"
+                    role="menuitem"
+                    class="flex w-full items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
+                    @click="moreMenuOpen = false; showEndContractConfirm = true"
+                  >
+                    <span class="material-symbols-outlined text-lg">flag</span>
+                    End contract
+                  </button>
+                  <button
+                    v-if="canDelete"
+                    type="button"
+                    role="menuitem"
+                    class="flex w-full items-center gap-2 px-3 py-2 text-sm text-red-600 hover:bg-red-50"
+                    @click="moreMenuOpen = false; showDeleteConfirm = true"
+                  >
+                    <span class="material-symbols-outlined text-lg">delete</span>
+                    Delete contract
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
-          <Dialog v-model:open="showCloseContractConfirm">
-            <DialogContent class="sm:max-w-[425px]">
-              <DialogHeader>
-                <DialogTitle>Close contract</DialogTitle>
-                <DialogDescription>
-                  Mark this contract as complete? You'll be asked to leave a review for the provider. This action cannot be undone.
-                </DialogDescription>
-              </DialogHeader>
-              <DialogFooter>
-                <DialogClose as-child>
-                  <Button type="button" variant="outline">Cancel</Button>
-                </DialogClose>
-                <Button
-                  type="button"
-                  variant="default"
-                  class="bg-amber text-midnight hover:bg-amber/90"
-                  :loading="closeContractLoading"
-                  @click="confirmCloseContract"
-                >
-                  Close contract
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-          <Dialog v-model:open="showEndContractConfirm">
-            <DialogContent class="sm:max-w-[425px]">
-              <DialogHeader>
-                <DialogTitle>End contract</DialogTitle>
-                <DialogDescription>
-                  Terminate this contract? No further work will be required. This action cannot be undone.
-                </DialogDescription>
-              </DialogHeader>
-              <DialogFooter>
-                <DialogClose as-child>
-                  <Button type="button" variant="outline">Cancel</Button>
-                </DialogClose>
-                <Button
-                  type="button"
-                  variant="default"
-                  class="bg-amber text-midnight hover:bg-amber/90"
-                  :loading="endContractLoading"
-                  @click="confirmEndContract"
-                >
-                  End contract
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-          <!-- Review prompt when contract is completed -->
-          <Card
-            v-if="(showReviewForClient || showReviewForProvider) && !showReviewModal"
-            class="bg-amber/10 border-amber/30"
-          >
-            <CardContent class="p-6">
-              <h3 class="text-lg font-bold text-midnight mb-2">
-                {{ showReviewForClient ? 'Rate the provider' : 'Rate the client' }}
-              </h3>
-              <p class="text-slate-400 text-sm mb-4">
-                {{ showReviewForClient ? 'How was your experience working with the provider?' : 'How was your experience working with the client?' }}
-              </p>
-              <Button variant="default" class="bg-amber text-midnight" @click="openReviewModal">
-                <span class="material-symbols-outlined mr-2">star</span>
-                Leave a review
-              </Button>
-            </CardContent>
-          </Card>
-          <Dialog v-model:open="showReviewModal" @update:open="(v: boolean) => !v && resetReviewForm()">
-            <DialogContent class="sm:max-w-[425px]">
-              <DialogHeader>
-                <DialogTitle>{{ reviewModalTitle }}</DialogTitle>
-                <DialogDescription>{{ reviewModalDescription }}</DialogDescription>
-              </DialogHeader>
-              <form class="space-y-4" @submit.prevent="submitReview">
-                <div>
-                  <p class="text-slate-500 text-sm mb-2">Rating (1–5 stars)</p>
-                  <div class="flex gap-1">
-                    <button
-                      v-for="i in 5"
-                      :key="i"
-                      type="button"
-                      class="p-2 rounded-lg transition-colors"
-                      :class="reviewForm.score >= i ? 'text-amber bg-amber/20' : 'text-slate-500 hover:text-slate-500'"
-                      @click="reviewForm.score = i"
-                    >
-                      <span class="material-symbols-outlined filled text-2xl">star</span>
-                    </button>
-                  </div>
-                </div>
-                <div>
-                  <label class="text-slate-500 text-sm block mb-2">Comment (optional)</label>
-                  <textarea
-                    v-model="reviewForm.comment"
-                    class="w-full rounded-xl border border-slate-200 bg-white text-midnight p-3 min-h-[80px] text-sm focus:ring-2 focus:ring-amber/20"
-                    placeholder="Share your experience..."
-                  />
-                </div>
-                <DialogFooter>
-                  <DialogClose as-child>
-                    <Button type="button" variant="outline">Cancel</Button>
-                  </DialogClose>
-                  <Button type="submit" class="bg-amber text-midnight" :loading="reviewSubmitting">
-                    Submit review
-                  </Button>
-                </DialogFooter>
-              </form>
-            </DialogContent>
-          </Dialog>
-          <Dialog v-model:open="showDeleteConfirm">
-            <DialogContent class="sm:max-w-[425px]">
-              <DialogHeader>
-                <DialogTitle>Delete contract</DialogTitle>
-                <DialogDescription>
-                  Are you sure you want to delete this contract? This action cannot be undone.
-                </DialogDescription>
-              </DialogHeader>
-              <DialogFooter>
-                <DialogClose as-child>
-                  <Button type="button" variant="outline">Cancel</Button>
-                </DialogClose>
-                <Button
-                  type="button"
-                  variant="default"
-                  class="bg-red-600 hover:bg-red-700 text-white"
-                  :loading="deleteLoading"
-                  @click="confirmDelete"
-                >
-                  Delete
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-          <Dialog v-model:open="showAddTimeEntry">
-            <DialogContent class="sm:max-w-[425px]">
-              <DialogHeader>
-                <DialogTitle>Log hours</DialogTitle>
-                <DialogDescription>
-                  Enter the date and hours worked for this contract.
-                </DialogDescription>
-              </DialogHeader>
-              <div class="grid gap-4 py-4">
-                <div class="grid gap-2">
-                  <label class="text-sm font-medium text-slate-700">Date</label>
-                  <input
-                    v-model="newTimeEntry.date"
-                    type="date"
-                    :min="timeEntryMinDate"
-                    class="w-full px-3 py-2 rounded-lg bg-white border border-slate-200 text-midnight"
-                  />
-                </div>
-                <div class="grid gap-2">
-                  <label class="text-sm font-medium text-slate-700">Hours</label>
-                  <input
-                    v-model.number="newTimeEntry.hours"
-                    type="number"
-                    step="0.25"
-                    min="0.25"
-                    class="w-full px-3 py-2 rounded-lg bg-white border border-slate-200 text-midnight"
-                  />
-                </div>
-                <div class="grid gap-2">
-                  <label class="text-sm font-medium text-slate-700">Description (optional)</label>
-                  <textarea
-                    v-model="newTimeEntry.description"
-                    rows="2"
-                    class="w-full px-3 py-2 rounded-lg bg-white border border-slate-200 text-midnight"
-                    placeholder="What did you work on?"
-                  />
-                </div>
-              </div>
-              <DialogFooter>
-                <DialogClose as-child>
-                  <Button type="button" variant="outline">Cancel</Button>
-                </DialogClose>
-                <Button
-                  type="button"
-                  variant="default"
-                  :loading="addTimeEntryLoading"
-                  @click="submitTimeEntry"
-                >
-                  Log hours
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-          <Dialog v-model:open="showMilestoneDialog" @update:open="(v: boolean) => !v && resetMilestoneForm()">
-            <DialogContent class="sm:max-w-[425px]">
-              <DialogHeader>
-                <DialogTitle>{{ editingMilestoneId ? 'Edit milestone' : 'Add milestone' }}</DialogTitle>
-                <DialogDescription>
-                  Split the fixed price into milestones. Amounts must sum to ${{ contract?.total_amount?.toLocaleString() }} before signing.
-                </DialogDescription>
-              </DialogHeader>
-              <div class="grid gap-4 py-4">
-                <div class="grid gap-2">
-                  <label class="text-sm font-medium text-slate-700">Title</label>
-                  <input
-                    v-model="milestoneForm.title"
-                    type="text"
-                    class="w-full px-3 py-2 rounded-lg bg-white border border-slate-200 text-midnight"
-                    placeholder="e.g. Design mockups"
-                  />
-                </div>
-                <div class="grid gap-2">
-                  <label class="text-sm font-medium text-slate-700">Amount ($)</label>
-                  <input
-                    v-model.number="milestoneForm.amount"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    class="w-full px-3 py-2 rounded-lg bg-white border border-slate-200 text-midnight"
-                  />
-                </div>
-                <div class="grid gap-2">
-                  <label class="text-sm font-medium text-slate-700">Due date (optional)</label>
-                  <input
-                    v-model="milestoneForm.due_date"
-                    type="date"
-                    class="w-full px-3 py-2 rounded-lg bg-white border border-slate-200 text-midnight"
-                  />
-                </div>
-                <div class="grid gap-2">
-                  <label class="text-sm font-medium text-slate-700">Description (optional)</label>
-                  <textarea
-                    v-model="milestoneForm.description"
-                    rows="2"
-                    class="w-full px-3 py-2 rounded-lg bg-white border border-slate-200 text-midnight"
-                    placeholder="What is included in this milestone?"
-                  />
-                </div>
-              </div>
-              <DialogFooter>
-                <DialogClose as-child>
-                  <Button type="button" variant="outline">Cancel</Button>
-                </DialogClose>
-                <Button
-                  type="button"
-                  variant="default"
-                  class="bg-amber text-midnight hover:bg-amber/90"
-                  :loading="milestoneSaving"
-                  @click="submitMilestone"
-                >
-                  {{ editingMilestoneId ? 'Save' : 'Add milestone' }}
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-          <Card
-            v-if="canConvertToFixed"
-            class="bg-amber/10 border-amber/30"
-          >
-            <CardContent class="p-4 flex flex-wrap gap-3 items-center justify-between">
-              <div class="flex gap-3 items-start min-w-0">
-                <span class="material-symbols-outlined text-amber shrink-0">warning</span>
-                <p class="text-sm text-slate-600">
-                  This job is fixed price, but the contract was saved as hourly (so it shows Log hours).
-                  Switch to fixed price to use milestones.
-                </p>
-              </div>
-              <Button
-                v-if="isClient"
-                variant="default"
-                size="sm"
-                class="bg-amber text-midnight hover:bg-amber/90 shrink-0"
-                :loading="convertScheduleLoading"
-                @click="convertToFixed"
+
+          <!-- Lifecycle -->
+          <ol class="mt-8 grid grid-cols-4 gap-2">
+            <li v-for="(step, i) in lifecycle" :key="step.label">
+              <div
+                class="h-1.5 rounded-full"
+                :class="step.state === 'done' ? 'bg-midnight' : step.state === 'current' ? (contractEnded ? 'bg-red-400' : 'bg-amber') : 'bg-slate-200'"
+              />
+              <p
+                class="mt-2 text-xs"
+                :class="step.state === 'todo' ? 'text-slate-400' : 'font-semibold text-midnight'"
               >
-                Switch to fixed price
-              </Button>
-            </CardContent>
-          </Card>
-          <Card
-            v-if="isFixedPrice && hasMilestones && milestonesSumMismatch && ['DRAFT', 'PENDING_SIGNATURES'].includes(contract.status)"
-            class="bg-amber/10 border-amber/30"
-          >
-            <CardContent class="p-4 flex gap-3 items-start">
-              <span class="material-symbols-outlined text-amber">info</span>
-              <p class="text-sm text-slate-600">
-                Milestone amounts must sum to ${{ contract.total_amount.toLocaleString() }} before signing.
-                Allocated ${{ milestonesAllocated.toLocaleString() }} ·
-                remaining ${{ milestonesRemaining.toLocaleString() }}.
+                <span class="hidden sm:inline text-slate-400 font-normal">{{ i + 1 }}. </span>{{ step.label }}
               </p>
-            </CardContent>
-          </Card>
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-            <div class="lg:col-span-7 flex flex-col gap-10">
-              <Card
-                class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-visible"
-                :class="openMilestoneMenuId ? 'relative z-40' : 'relative z-0'"
-              >
-                <div class="px-8 py-6 border-b border-gray-100 flex justify-between items-center bg-slate-50 gap-4 rounded-t-2xl">
-                  <h2 class="text-midnight text-lg font-bold flex items-center gap-2">
-                    <span class="material-symbols-outlined text-amber">{{ isHourly ? 'schedule' : 'flag' }}</span>
-                    {{ isHourly ? 'Time entries' : 'Milestones' }}
-                  </h2>
-                  <Button
-                    v-if="canEditMilestones"
-                    variant="outline"
-                    size="sm"
-                    class="border-amber/50 text-amber hover:bg-amber/10"
-                    @click="openAddMilestone"
-                  >
-                    <span class="material-symbols-outlined mr-1 text-base">add</span>
-                    Add milestone
-                  </Button>
-                </div>
-                <CardContent class="p-8">
-                  <template v-if="isHourly">
-                    <div class="space-y-4">
-                      <p v-if="timeEntries.length === 0" class="text-slate-500 text-sm">No time entries yet. Provider logs hours here.</p>
-                      <div
-                        v-for="entry in timeEntries"
-                        :key="entry.id"
-                        class="flex flex-wrap items-center justify-between gap-4 p-4 rounded-xl border border-slate-200 bg-slate-50"
-                      >
-                        <div>
-                          <p class="text-midnight font-bold">{{ formatDate(entry.date) }} – {{ entry.hours }}h</p>
-                          <p v-if="entry.description" class="text-slate-400 text-sm mt-1">{{ entry.description }}</p>
-                          <span
-                            :class="[
-                              'inline-block mt-2 text-[10px] font-black px-2 py-0.5 rounded uppercase border',
-                              entry.status === 'PAID' ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20' : '',
-                              entry.status === 'APPROVED' ? 'bg-amber/10 text-amber border-amber/20' : '',
-                              entry.status === 'PENDING_APPROVAL' ? 'bg-slate-100 border-slate-200 text-slate-600' : '',
-                              entry.status === 'REJECTED' ? 'bg-red-500/10 text-red-400 border-red-500/20' : '',
-                            ]"
-                          >
-                            {{ entry.status === 'PAID' ? 'Paid' : entry.status === 'APPROVED' ? 'Approved' : entry.status === 'PENDING_APPROVAL' ? 'Pending approval' : 'Rejected' }}
-                          </span>
-                        </div>
-                        <div class="flex items-center gap-2">
-                          <span v-if="entry.amount != null" class="text-midnight font-bold">${{ Number(entry.amount).toLocaleString() }}</span>
-                          <template v-if="isClient && entry.status === 'PENDING_APPROVAL'">
-                            <Button variant="outline" size="sm" class="border-emerald-300 text-emerald-700" @click="approveTimeEntry(entry.id)">Approve</Button>
-                            <Button variant="outline" size="sm" class="border-red-300 text-red-600" @click="rejectTimeEntry(entry.id)">Reject</Button>
-                          </template>
-                        </div>
-                      </div>
-                      <div v-if="isClient && canPayContract && approvedUnpaidTimeEntries.length > 0" class="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4">
-                        <p class="text-slate-400 text-sm">
-                          {{ approvedUnpaidTimeEntries.length }} approved entr{{ approvedUnpaidTimeEntries.length === 1 ? 'y' : 'ies' }} · Total ${{ totalUnpaidAmount.toLocaleString() }}
-                        </p>
-                        <Button
-                          variant="default"
-                          size="default"
-                          class="bg-[#635bff] hover:bg-[#7a73ff] text-white"
-                          :loading="payTimeEntriesLoading"
-                          @click="payAllTimeEntries"
-                        >
-                          <span class="material-symbols-outlined mr-2">payments</span>
-                          Pay ${{ totalUnpaidAmount.toLocaleString() }}
-                        </Button>
-                      </div>
-                      <div v-if="isProvider && isHourly" class="pt-4 border-t border-slate-100">
-                        <template v-if="canLogHours">
-                          <Button variant="outline" size="default" class="border-amber/50 text-amber hover:bg-amber/10" @click="showAddTimeEntry = true">
-                            <span class="material-symbols-outlined mr-2">add</span>
-                            Log hours
-                          </Button>
-                        </template>
-                        <p v-else class="text-sm text-slate-500">
-                          Hours can be logged after both parties sign and the contract is active.
-                        </p>
-                      </div>
-                    </div>
-                  </template>
-                  <template v-else>
-                    <div class="space-y-4">
-                      <div class="flex flex-wrap gap-4 text-sm text-slate-500">
-                        <span>Total ${{ contract.total_amount.toLocaleString() }}</span>
-                        <span>Allocated ${{ milestonesAllocated.toLocaleString() }}</span>
-                        <span :class="milestonesRemaining === 0 ? 'text-emerald-600 font-semibold' : 'text-amber font-semibold'">
-                          Remaining ${{ milestonesRemaining.toLocaleString() }}
-                        </span>
-                      </div>
-                      <p v-if="milestones.length === 0" class="text-slate-500 text-sm">
-                        <template v-if="canEditMilestones">
-                          No milestones yet. Add milestones to split the fixed price, or leave empty for a single full payment.
-                        </template>
-                        <template v-else>
-                          Single payment of ${{ contract.total_amount.toLocaleString() }} when work is complete.
-                        </template>
-                      </p>
-                      <div
-                        v-for="m in sortedMilestones"
-                        :key="m.id"
-                        class="flex flex-wrap items-center justify-between gap-4 p-4 rounded-xl border border-slate-200 bg-slate-50"
-                        :class="openMilestoneMenuId === m.id ? 'relative z-30' : 'relative z-0'"
-                      >
-                        <div class="min-w-0 flex-1">
-                          <p class="text-midnight font-bold">{{ m.title }}</p>
-                          <p v-if="m.description" class="text-slate-400 text-sm mt-1">{{ m.description }}</p>
-                          <p v-if="m.due_date" class="text-slate-400 text-xs mt-1">Due {{ formatDate(m.due_date) }}</p>
-                          <span
-                            :class="[
-                              'inline-block mt-2 text-[10px] font-black px-2 py-0.5 rounded uppercase border',
-                              milestonePaid(m.id) ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20' : '',
-                              !milestonePaid(m.id) && m.status === 'COMPLETED' ? 'bg-amber/10 text-amber border-amber/20' : '',
-                              !milestonePaid(m.id) && m.status === 'IN_PROGRESS' ? 'bg-sky-500/10 text-sky-600 border-sky-500/20' : '',
-                              !milestonePaid(m.id) && m.status === 'PENDING' ? 'bg-slate-100 border-slate-200 text-slate-600' : '',
-                              m.status === 'CANCELLED' ? 'bg-red-500/10 text-red-400 border-red-500/20' : '',
-                            ]"
-                          >
-                            {{ milestonePaid(m.id) ? 'Paid' : milestoneStatusLabel(m.status) }}
-                          </span>
-                        </div>
-                        <div class="flex items-center gap-2 shrink-0">
-                          <span class="text-midnight font-bold">${{ Number(m.amount).toLocaleString() }}</span>
-                          <div v-if="milestoneHasActions(m)" class="relative">
-                            <button
-                              type="button"
-                              class="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-200/80 hover:text-midnight transition-colors"
-                              :class="openMilestoneMenuId === m.id ? 'bg-slate-200/80 text-midnight' : ''"
-                              :aria-expanded="openMilestoneMenuId === m.id"
-                              aria-haspopup="menu"
-                              aria-label="Milestone actions"
-                              @click.stop="openMilestoneMenuId = openMilestoneMenuId === m.id ? null : m.id"
-                            >
-                              <span class="material-symbols-outlined text-xl">more_vert</span>
-                            </button>
-                            <div
-                              v-if="openMilestoneMenuId === m.id"
-                              role="menu"
-                              class="absolute right-0 top-full mt-1 z-50 min-w-[11rem] rounded-lg border border-slate-200 bg-white py-1 shadow-lg"
-                              @click.stop
-                            >
-                              <button
-                                v-if="canEditMilestones"
-                                type="button"
-                                role="menuitem"
-                                class="flex w-full items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
-                                @click="openEditMilestone(m); openMilestoneMenuId = null"
-                              >
-                                <span class="material-symbols-outlined text-lg">edit</span>
-                                Edit
-                              </button>
-                              <button
-                                v-if="canUpdateMilestoneStatus && !milestonePaid(m.id) && m.status === 'PENDING'"
-                                type="button"
-                                role="menuitem"
-                                class="flex w-full items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                                :disabled="milestoneStatusLoadingId === m.id"
-                                @click="setMilestoneStatus(m.id, 'IN_PROGRESS'); openMilestoneMenuId = null"
-                              >
-                                <span class="material-symbols-outlined text-lg">play_arrow</span>
-                                Start
-                              </button>
-                              <button
-                                v-if="canUpdateMilestoneStatus && !milestonePaid(m.id) && m.status !== 'CANCELLED' && m.status !== 'COMPLETED'"
-                                type="button"
-                                role="menuitem"
-                                class="flex w-full items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                                :disabled="milestoneStatusLoadingId === m.id"
-                                @click="setMilestoneStatus(m.id, 'COMPLETED'); openMilestoneMenuId = null"
-                              >
-                                <span class="material-symbols-outlined text-lg">check_circle</span>
-                                Mark complete
-                              </button>
-                              <router-link
-                                v-if="canPayMilestone(m)"
-                                :to="`/payments/contract/${contract.id}/milestone/${m.id}`"
-                                role="menuitem"
-                                class="flex w-full items-center gap-2 px-3 py-2 text-sm font-semibold text-[#635bff] hover:bg-indigo-50"
-                                @click="openMilestoneMenuId = null"
-                              >
-                                <span class="material-symbols-outlined text-lg">payments</span>
-                                Pay
-                              </router-link>
-                              <button
-                                v-if="canEditMilestones"
-                                type="button"
-                                role="menuitem"
-                                class="flex w-full items-center gap-2 px-3 py-2 text-sm text-red-600 hover:bg-red-50"
-                                @click="deleteMilestone(m.id); openMilestoneMenuId = null"
-                              >
-                                <span class="material-symbols-outlined text-lg">delete</span>
-                                Delete
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                      <p
-                        v-if="isClient && canPayContract && !hasMilestones && !fixedPricePaid"
-                        class="text-amber text-sm"
-                      >
-                        Use &quot;Pay full amount&quot; above for a single payment (no milestones).
-                      </p>
-                    </div>
-                  </template>
-                </CardContent>
-              </Card>
-              <Card class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-                <div class="px-8 py-6 border-b border-gray-100 bg-slate-50">
-                  <h2 class="text-midnight text-lg font-bold">Contract Terms & Details</h2>
-                </div>
-                <CardContent class="p-8">
-                  <div class="grid grid-cols-2 md:grid-cols-3 gap-y-8 gap-x-12">
-                    <div>
-                      <p class="text-slate-500 text-[10px] font-black uppercase tracking-widest mb-1">Total Budget</p>
-                      <p class="text-midnight text-lg font-extrabold">${{ contract.total_amount.toLocaleString() }}</p>
-                    </div>
-                    <div>
-                      <p class="text-slate-500 text-[10px] font-black uppercase tracking-widest mb-1">Escrow Status</p>
-                      <div class="flex items-center gap-2 text-emerald-400">
-                        <span class="material-symbols-outlined text-lg">verified_user</span>
-                        <p class="text-sm font-bold">Fully Funded</p>
-                      </div>
-                    </div>
-                    <div>
-                      <p class="text-slate-500 text-[10px] font-black uppercase tracking-widest mb-1">Status</p>
-                      <p class="text-midnight text-sm font-bold">{{ contract.status }}</p>
-                    </div>
-                    <div>
-                      <p class="text-slate-500 text-[10px] font-black uppercase tracking-widest mb-1">Commenced</p>
-                      <p class="text-midnight text-sm font-bold">{{ formatDate(contract.start_date || contract.created_at) }}</p>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
+            </li>
+          </ol>
+        </section>
+
+        <!-- ===== Notices ===== -->
+        <div
+          v-if="signatureNotice"
+          class="flex items-start gap-3 rounded-xl border px-4 py-3"
+          :class="canSign ? 'border-amber/40 bg-amber/10' : 'border-slate-200 bg-white'"
+        >
+          <span class="material-symbols-outlined text-[20px]" :class="canSign ? 'text-amber-dark' : 'text-slate-400'">draw</span>
+          <p class="text-sm text-slate-700">{{ signatureNotice }}</p>
+        </div>
+        <div v-if="canConvertToFixed" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber/40 bg-amber/10 px-4 py-3">
+          <div class="flex items-start gap-3 min-w-0">
+            <span class="material-symbols-outlined text-[20px] text-amber-dark">warning</span>
+            <p class="text-sm text-slate-700">
+              This job is fixed price, but the contract was saved as hourly. Switch to fixed price to use milestones.
+            </p>
+          </div>
+          <Button v-if="isClient" size="sm" class="rounded-lg shrink-0" :loading="convertScheduleLoading" @click="convertToFixed">
+            Switch to fixed price
+          </Button>
+        </div>
+        <div
+          v-if="isFixedPrice && hasMilestones && milestonesSumMismatch && ['DRAFT', 'PENDING_SIGNATURES'].includes(contract.status)"
+          class="flex items-start gap-3 rounded-xl border border-amber/40 bg-amber/10 px-4 py-3"
+        >
+          <span class="material-symbols-outlined text-[20px] text-amber-dark">info</span>
+          <p class="text-sm text-slate-700">
+            Milestones must add up to {{ formatMoney(contract.total_amount) }} before signing.
+            {{ formatMoney(milestonesAllocated) }} allocated, {{ formatMoney(milestonesRemaining) }} remaining.
+          </p>
+        </div>
+        <div
+          v-if="(showReviewForClient || showReviewForProvider) && !showReviewModal"
+          class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3"
+        >
+          <div class="flex items-start gap-3">
+            <span class="material-symbols-outlined icon-fill text-[20px] text-amber">star</span>
+            <div>
+              <p class="text-sm font-semibold text-midnight">{{ showReviewForClient ? 'Rate the provider' : 'Rate the client' }}</p>
+              <p class="text-xs text-slate-500">This contract is complete. How did it go?</p>
             </div>
-            <div class="lg:col-span-5 flex flex-col gap-6 sticky top-28">
-              <Card v-if="isClient && canPayContract && isFixedPrice && !hasMilestones && !fixedPricePaid" class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-                <div class="bg-slate-50 px-8 py-8 border-b border-gray-100">
-                  <div class="flex justify-between items-start mb-4">
-                    <div>
-                      <p class="text-amber text-xs font-black uppercase tracking-widest mb-1">Payment</p>
-                      <h3 class="text-midnight text-2xl font-black">Full amount</h3>
-                    </div>
-                    <div class="p-2 bg-amber/10 rounded-xl text-amber">
-                      <span class="material-symbols-outlined text-2xl">account_balance_wallet</span>
-                    </div>
-                  </div>
-                  <div class="flex items-center gap-2 text-slate-400 text-sm">
-                    <span class="material-symbols-outlined text-base">payments</span>
-                    Fixed price – pay once when work is complete
-                  </div>
-                </div>
-                <CardContent class="p-8 flex flex-col gap-8">
-                  <div class="pt-4 border-t border-slate-100 flex justify-between items-end">
-                    <div>
-                      <p class="text-slate-500 text-[10px] font-black uppercase tracking-widest">Amount to Pay</p>
-                      <p class="text-midnight text-3xl font-black tracking-tight">${{ contract.total_amount.toLocaleString() }}</p>
-                    </div>
-                    <div class="text-right">
-                      <p class="text-emerald-500 text-[10px] font-black uppercase tracking-widest mb-1">Includes Tax</p>
-                      <p class="text-slate-500 text-xs">{{ contract.currency || 'USD' }}</p>
-                    </div>
-                  </div>
-                  <div class="bg-amber/5 p-4 rounded-xl border border-amber/20 flex gap-3">
-                    <span class="material-symbols-outlined text-amber">shield_with_heart</span>
-                    <p class="text-slate-400 text-[11px] leading-relaxed">
-                      SkillSpot Escrow Protection active. Funds are held securely and released when you approve the work.
-                    </p>
-                  </div>
-                  <div class="flex flex-col gap-4">
-                    <router-link :to="`/payments/contract/${contract.id}`">
-                      <Button variant="default" size="lg" class="w-full h-14 bg-[#635bff] hover:bg-[#7a73ff] text-white font-bold shadow-xl">
-                        <svg class="w-5 h-5 mr-2" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
-                          <path d="M34.722 17.58c0-5.321-2.731-8.527-7.462-8.527-4.325 0-7.23 2.152-7.23 2.152l-1.043-1.637s-3.52-1.39-5.118-1.39C9.366 8.178 6 12.33 6 18.064c0 6.641 3.966 9.423 9.471 9.423 4.14 0 7.848-1.956 7.848-1.956s.904 1.34 1.151 1.696c2.091 0 4.398-.946 5.378-1.425.074.053 4.874-2.723 4.874-8.222zm-12.793 4.321s-2.316 1.096-4.996 1.096c-3.141 0-5.397-1.425-5.397-5.027 0-3.615 2.126-5.467 5.174-5.467 2.478 0 4.35 1.069 4.35 1.069l.869 8.329zm9.052-1.503c-.63 0-1.873.315-1.873.315l-.801-7.794s1.171-.462 2.373-.462c2.441 0 3.864 1.487 3.864 4.09 0 2.502-1.353 3.851-3.563 3.851z" fill="currentColor"></path>
-                        </svg>
-                        Pay with Stripe
-                      </Button>
-                    </router-link>
-                    <div class="flex justify-center items-center gap-3 opacity-40">
-                      <span class="h-px w-8 bg-slate-500"></span>
-                      <div class="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-300">
-                        <span class="material-symbols-outlined text-sm">lock</span>
-                        SECURE ENCRYPTED PAYMENT
-                      </div>
-                      <span class="h-px w-8 bg-slate-500"></span>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-              <Card v-else-if="isClient && canPayContract && isFixedPrice && hasMilestones" class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-                <div class="bg-slate-50 px-8 py-6 border-b border-gray-100">
-                  <p class="text-amber text-xs font-black uppercase tracking-widest mb-1">Payment</p>
-                  <h3 class="text-midnight text-xl font-black">Pay by milestone</h3>
-                  <p class="text-slate-400 text-sm mt-2">
-                    {{ unpaidMilestones.length }} unpaid · ${{ unpaidMilestonesTotal.toLocaleString() }} remaining
+          </div>
+          <Button size="sm" class="rounded-lg" @click="openReviewModal">Leave a review</Button>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+          <!-- ===== Main column ===== -->
+          <div class="lg:col-span-2 space-y-6">
+            <!-- Milestones / time entries -->
+            <section
+              class="rounded-2xl border border-slate-200 bg-white"
+              :class="openMilestoneMenuId ? 'relative z-20' : 'relative'"
+            >
+              <header class="flex items-center justify-between gap-3 px-5 md:px-6 pt-5 md:pt-6 pb-4">
+                <div>
+                  <h2 class="text-base font-semibold text-midnight">{{ isHourly ? 'Time entries' : 'Milestones' }}</h2>
+                  <p v-if="isFixedPrice" class="text-xs text-slate-500 mt-0.5">
+                    {{ formatMoney(milestonesAllocated) }} of {{ formatMoney(contract.total_amount) }} allocated
+                    <span v-if="milestonesRemaining !== 0" class="text-amber-dark font-medium">· {{ formatMoney(milestonesRemaining) }} left</span>
+                  </p>
+                  <p v-else class="text-xs text-slate-500 mt-0.5">
+                    {{ totalHours }}h logged<template v-if="contract.hourly_rate"> at {{ formatMoney(contract.hourly_rate) }}/hr</template>
                   </p>
                 </div>
-                <CardContent class="p-6 space-y-3">
-                  <p v-if="unpaidMilestones.length === 0" class="text-sm text-emerald-600">All milestones paid.</p>
-                  <router-link
-                    v-for="m in unpaidMilestones"
-                    :key="m.id"
-                    :to="`/payments/contract/${contract.id}/milestone/${m.id}`"
-                    class="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 hover:border-amber/40 hover:bg-amber/5 transition-colors"
-                  >
-                    <span class="text-sm font-semibold text-midnight truncate">{{ m.title }}</span>
-                    <span class="text-sm font-bold text-midnight whitespace-nowrap">${{ Number(m.amount).toLocaleString() }}</span>
-                  </router-link>
-                </CardContent>
-              </Card>
-              <Card class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 flex flex-col gap-4">
-                <h3 class="text-slate-400 text-xs font-black uppercase tracking-widest">Transaction History</h3>
-                <div class="space-y-4">
-                  <div
-                    v-for="payment in payments"
-                    :key="payment.id"
-                    class="flex gap-4"
-                  >
-                    <div class="size-1.5 rounded-full bg-emerald-500 mt-1.5 shadow-[0_0_8px_rgba(16,185,129,0.5)]"></div>
-                    <div class="flex-1">
-                      <p class="text-slate-200 text-xs font-bold leading-none mb-1">{{ (payment.status === 'COMPLETED' || payment.status === 'completed') ? 'Funds Released' : 'Payment Pending' }}</p>
-                      <p class="text-slate-500 text-[10px]">{{ formatDate(payment.created_at) }}</p>
+                <Button v-if="canEditMilestones" variant="outline" size="sm" class="rounded-lg" @click="openAddMilestone">
+                  <span class="material-symbols-outlined text-base">add</span>
+                  Add milestone
+                </Button>
+                <Button
+                  v-else-if="isProvider && isHourly && canLogHours"
+                  variant="outline"
+                  size="sm"
+                  class="rounded-lg"
+                  @click="showAddTimeEntry = true"
+                >
+                  <span class="material-symbols-outlined text-base">add</span>
+                  Log hours
+                </Button>
+              </header>
+
+              <!-- Hourly -->
+              <template v-if="isHourly">
+                <p v-if="timeEntries.length === 0" class="px-5 md:px-6 pb-6 text-sm text-slate-500">
+                  {{ isProvider
+                    ? (canLogHours ? 'No hours logged yet. Use “Log hours” after each work session.' : 'You can log hours once both parties have signed.')
+                    : 'No hours logged yet. The provider’s time will appear here for you to approve.' }}
+                </p>
+                <ul v-else class="divide-y divide-slate-100 border-t border-slate-100">
+                  <li v-for="entry in timeEntries" :key="entry.id" class="flex flex-wrap items-center justify-between gap-3 px-5 md:px-6 py-4">
+                    <div class="min-w-0">
+                      <p class="text-sm font-semibold text-midnight">
+                        {{ formatDate(entry.date) }} <span class="font-normal text-slate-500">· {{ entry.hours }}h</span>
+                      </p>
+                      <p v-if="entry.description" class="text-sm text-slate-600 mt-0.5">{{ entry.description }}</p>
                     </div>
-                    <span class="text-slate-400 text-xs font-bold">${{ payment.amount.toLocaleString() }}</span>
-                  </div>
+                    <div class="flex items-center gap-3">
+                      <span v-if="entry.amount != null" class="text-sm font-semibold text-midnight">{{ formatMoney(entry.amount) }}</span>
+                      <span class="rounded-md px-2 py-0.5 text-[11px] font-semibold" :class="timeEntryStatusMeta(entry.status).cls">
+                        {{ timeEntryStatusMeta(entry.status).label }}
+                      </span>
+                      <template v-if="isClient && entry.status === 'PENDING_APPROVAL'">
+                        <Button variant="outline" size="sm" class="h-8 rounded-lg" @click="approveTimeEntry(entry.id)">Approve</Button>
+                        <Button variant="outline" size="sm" class="h-8 rounded-lg text-red-600 hover:bg-red-50" @click="rejectTimeEntry(entry.id)">Reject</Button>
+                      </template>
+                    </div>
+                  </li>
+                </ul>
+                <div
+                  v-if="isClient && canPayContract && approvedUnpaidTimeEntries.length > 0"
+                  class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50 px-5 md:px-6 py-4 rounded-b-2xl"
+                >
+                  <p class="text-sm text-slate-600">
+                    {{ approvedUnpaidTimeEntries.length }} approved entr{{ approvedUnpaidTimeEntries.length === 1 ? 'y' : 'ies' }} ready to pay
+                  </p>
+                  <Button class="rounded-lg" @click="openPay({ kind: 'hours', amount: totalUnpaidAmount, entries: approvedUnpaidTimeEntries })">
+                    <span class="material-symbols-outlined text-[18px]">lock</span>
+                    Pay {{ formatMoney(totalUnpaidAmount) }}
+                  </Button>
                 </div>
-              </Card>
+              </template>
+
+              <!-- Fixed price -->
+              <template v-else>
+                <p v-if="milestones.length === 0" class="px-5 md:px-6 pb-6 text-sm text-slate-500">
+                  <template v-if="canEditMilestones">
+                    No milestones yet. Split the price into milestones, or leave it as a single payment of {{ formatMoney(contract.total_amount) }}.
+                  </template>
+                  <template v-else>Single payment of {{ formatMoney(contract.total_amount) }} when the work is complete.</template>
+                </p>
+                <ol v-else class="divide-y divide-slate-100 border-t border-slate-100">
+                  <li
+                    v-for="(m, i) in sortedMilestones"
+                    :key="m.id"
+                    class="flex items-start gap-4 px-5 md:px-6 py-4"
+                    :class="openMilestoneMenuId === m.id ? 'relative z-30' : 'relative'"
+                  >
+                    <span
+                      class="mt-0.5 size-7 shrink-0 rounded-full flex items-center justify-center text-xs font-bold"
+                      :class="milestonePaid(m.id) ? 'bg-emerald-500 text-white' : m.status === 'COMPLETED' ? 'bg-midnight text-white' : 'bg-slate-100 text-slate-500'"
+                    >
+                      <span v-if="milestonePaid(m.id) || m.status === 'COMPLETED'" class="material-symbols-outlined text-[16px]">check</span>
+                      <template v-else>{{ i + 1 }}</template>
+                    </span>
+                    <div class="min-w-0 flex-1">
+                      <p class="text-sm font-semibold text-midnight">{{ m.title }}</p>
+                      <p v-if="m.description" class="text-sm text-slate-600 mt-0.5">{{ m.description }}</p>
+                      <div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                        <span class="rounded-md px-2 py-0.5 font-semibold" :class="milestoneStatusMeta(m).cls">{{ milestoneStatusMeta(m).label }}</span>
+                        <span v-if="m.due_date">Due {{ formatDate(m.due_date) }}</span>
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <span class="text-sm font-semibold text-midnight mr-1">{{ formatMoney(m.amount) }}</span>
+                      <button
+                        v-if="canPayMilestone(m)"
+                        type="button"
+                        class="hidden sm:inline-flex h-8 items-center gap-1 rounded-lg bg-midnight px-3 text-xs font-semibold text-white hover:bg-midnight-light"
+                        @click="openPay({ kind: 'milestone', amount: Number(m.amount), milestone: m })"
+                      >
+                        <span class="material-symbols-outlined text-[14px]">lock</span>
+                        Pay
+                      </button>
+                      <div v-if="milestoneHasActions(m)" class="relative">
+                        <button
+                          type="button"
+                          class="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-midnight transition-colors"
+                          :class="openMilestoneMenuId === m.id ? 'bg-slate-100 text-midnight' : ''"
+                          :aria-expanded="openMilestoneMenuId === m.id"
+                          aria-haspopup="menu"
+                          aria-label="Milestone actions"
+                          @click.stop="openMilestoneMenuId = openMilestoneMenuId === m.id ? null : m.id"
+                        >
+                          <span class="material-symbols-outlined text-xl">more_vert</span>
+                        </button>
+                        <div
+                          v-if="openMilestoneMenuId === m.id"
+                          role="menu"
+                          class="absolute right-0 top-full mt-1 z-50 min-w-[11rem] rounded-lg border border-slate-200 bg-white py-1 shadow-lg"
+                          @click.stop
+                        >
+                          <button v-if="canEditMilestones" type="button" role="menuitem" :class="menuItemClass" @click="openEditMilestone(m); openMilestoneMenuId = null">
+                            <span class="material-symbols-outlined text-lg">edit</span>Edit
+                          </button>
+                          <button
+                            v-if="canUpdateMilestoneStatus && !milestonePaid(m.id) && m.status === 'PENDING'"
+                            type="button"
+                            role="menuitem"
+                            :class="menuItemClass"
+                            :disabled="milestoneStatusLoadingId === m.id"
+                            @click="setMilestoneStatus(m.id, 'IN_PROGRESS'); openMilestoneMenuId = null"
+                          >
+                            <span class="material-symbols-outlined text-lg">play_arrow</span>Start
+                          </button>
+                          <button
+                            v-if="canUpdateMilestoneStatus && !milestonePaid(m.id) && m.status !== 'CANCELLED' && m.status !== 'COMPLETED'"
+                            type="button"
+                            role="menuitem"
+                            :class="menuItemClass"
+                            :disabled="milestoneStatusLoadingId === m.id"
+                            @click="setMilestoneStatus(m.id, 'COMPLETED'); openMilestoneMenuId = null"
+                          >
+                            <span class="material-symbols-outlined text-lg">check_circle</span>Mark complete
+                          </button>
+                          <button
+                            v-if="canPayMilestone(m)"
+                            type="button"
+                            role="menuitem"
+                            :class="[menuItemClass, 'sm:hidden']"
+                            @click="openPay({ kind: 'milestone', amount: Number(m.amount), milestone: m }); openMilestoneMenuId = null"
+                          >
+                            <span class="material-symbols-outlined text-lg">payments</span>Pay
+                          </button>
+                          <button
+                            v-if="canEditMilestones"
+                            type="button"
+                            role="menuitem"
+                            class="flex w-full items-center gap-2 px-3 py-2 text-sm text-red-600 hover:bg-red-50"
+                            @click="deleteMilestone(m.id); openMilestoneMenuId = null"
+                          >
+                            <span class="material-symbols-outlined text-lg">delete</span>Delete
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </li>
+                </ol>
+              </template>
+            </section>
+
+            <!-- Scope & terms -->
+            <section class="rounded-2xl border border-slate-200 bg-white p-5 md:p-6 space-y-5">
+              <div>
+                <h2 class="text-base font-semibold text-midnight mb-2">Scope of work</h2>
+                <p class="text-sm leading-relaxed text-slate-600 whitespace-pre-wrap">{{ contract.description || 'No description provided.' }}</p>
+              </div>
+              <div class="border-t border-slate-100 pt-5">
+                <h2 class="text-base font-semibold text-midnight mb-2">Terms</h2>
+                <p class="text-sm leading-relaxed text-slate-600 whitespace-pre-wrap">{{ contract.terms || 'No additional terms.' }}</p>
+              </div>
+            </section>
+
+            <!-- Reviews -->
+            <section v-if="contractRatingsList.length" class="rounded-2xl border border-slate-200 bg-white p-5 md:p-6">
+              <h2 class="text-base font-semibold text-midnight mb-4">Reviews</h2>
+              <ul class="space-y-4">
+                <li v-for="r in contractRatingsList" :key="r.id">
+                  <div class="flex items-center gap-2">
+                    <span class="flex">
+                      <span
+                        v-for="i in 5"
+                        :key="i"
+                        class="material-symbols-outlined icon-fill text-sm"
+                        :class="i <= r.score ? 'text-amber' : 'text-slate-300'"
+                      >star</span>
+                    </span>
+                    <span class="text-xs text-slate-500">
+                      {{ r.rating_type === 'CLIENT_TO_PROVIDER' ? 'Client → provider' : 'Provider → client' }} · {{ formatDate(r.created_at) }}
+                    </span>
+                  </div>
+                  <p v-if="r.comment" class="mt-1 text-sm text-slate-600">“{{ r.comment }}”</p>
+                </li>
+              </ul>
+            </section>
+          </div>
+
+          <!-- ===== Sidebar ===== -->
+          <aside class="space-y-6 lg:sticky lg:top-24">
+            <!-- Summary -->
+            <section class="rounded-2xl border border-slate-200 bg-white p-5 md:p-6">
+              <p class="text-xs font-medium text-slate-500">{{ isHourly ? 'Total cap' : 'Contract value' }}</p>
+              <p class="mt-1 text-3xl font-bold text-midnight">{{ formatMoney(contract.total_amount) }}</p>
+              <div class="mt-4 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                <div class="h-full rounded-full bg-emerald-500 transition-all" :style="{ width: `${paidPercent}%` }" />
+              </div>
+              <div class="mt-2 flex justify-between text-xs">
+                <span class="text-slate-600"><span class="font-semibold text-midnight">{{ formatMoney(paidTotal) }}</span> paid</span>
+                <span class="text-slate-500">{{ formatMoney(Math.max(0, Number(contract.total_amount) - paidTotal)) }} left</span>
+              </div>
+              <dl class="mt-5 space-y-2.5 border-t border-slate-100 pt-4 text-sm">
+                <div v-if="isHourly && contract.hourly_rate" class="flex justify-between gap-3">
+                  <dt class="text-slate-500">Hourly rate</dt>
+                  <dd class="font-medium text-midnight">{{ formatMoney(contract.hourly_rate) }}/hr</dd>
+                </div>
+                <div class="flex justify-between gap-3">
+                  <dt class="text-slate-500">Start date</dt>
+                  <dd class="font-medium text-midnight">{{ formatDate(contract.start_date || contract.created_at) }}</dd>
+                </div>
+                <div class="flex justify-between gap-3">
+                  <dt class="text-slate-500">End date</dt>
+                  <dd class="font-medium text-midnight">{{ contract.end_date ? formatDate(contract.end_date) : 'Open-ended' }}</dd>
+                </div>
+                <div class="flex justify-between gap-3">
+                  <dt class="text-slate-500">Created</dt>
+                  <dd class="font-medium text-midnight">{{ formatDate(contract.created_at) }}</dd>
+                </div>
+              </dl>
+            </section>
+
+            <!-- Due now -->
+            <section v-if="isClient && dueItems.length" class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+              <div class="px-5 pb-4 pt-5 md:px-6">
+                <p class="text-sm text-slate-500">Due now</p>
+                <p class="mt-0.5 text-2xl font-bold tracking-tight tabular-nums text-midnight">{{ formatMoney(dueTotal) }}</p>
+                <p v-if="upcomingMilestoneCount" class="mt-1 text-xs text-slate-500">
+                  {{ upcomingMilestoneCount }} more milestone{{ upcomingMilestoneCount === 1 ? '' : 's' }} due once the work is marked complete
+                </p>
+              </div>
+              <ul class="divide-y divide-slate-100 border-t border-slate-100">
+                <li v-for="d in dueItems" :key="d.key" class="flex items-center gap-3 px-5 py-3 md:px-6">
+                  <div class="min-w-0 flex-1 leading-tight">
+                    <p class="truncate text-sm font-medium text-midnight">{{ d.title }}</p>
+                    <p class="text-xs text-slate-500">{{ d.sub }}</p>
+                  </div>
+                  <Button size="sm" class="h-8 shrink-0 rounded-lg px-3 text-xs" @click="openPay(d.item)">
+                    Pay {{ formatMoney(d.item.amount) }}
+                  </Button>
+                </li>
+              </ul>
+            </section>
+
+            <!-- Signatures -->
+            <section class="rounded-2xl border border-slate-200 bg-white p-5 md:p-6">
+              <h2 class="text-base font-semibold text-midnight mb-4">Signatures</h2>
+              <ul class="space-y-3">
+                <li v-for="sig in signatureRows" :key="sig.role" class="flex items-center gap-3">
+                  <span
+                    class="size-8 shrink-0 rounded-full flex items-center justify-center"
+                    :class="sig.signed ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-400'"
+                  >
+                    <span class="material-symbols-outlined text-[18px]">{{ sig.signed ? 'check' : 'schedule' }}</span>
+                  </span>
+                  <div class="min-w-0 leading-tight">
+                    <p class="text-sm font-medium text-midnight truncate">{{ sig.name }}</p>
+                    <p class="text-xs text-slate-500">
+                      {{ sig.role }} · {{ sig.signed ? (sig.signedAt ? `Signed ${formatDate(sig.signedAt)}` : 'Signed') : 'Not signed yet' }}
+                    </p>
+                  </div>
+                </li>
+              </ul>
+            </section>
+
+            <!-- Payment history -->
+            <section class="rounded-2xl border border-slate-200 bg-white p-5 md:p-6">
+              <h2 class="text-base font-semibold text-midnight mb-4">Payment history</h2>
+              <p v-if="payments.length === 0" class="text-sm text-slate-500">No payments yet.</p>
+              <ul v-else class="space-y-3">
+                <li v-for="payment in payments" :key="payment.id" class="flex items-center gap-3">
+                  <span
+                    class="size-2 shrink-0 rounded-full"
+                    :class="isPaymentComplete(payment) ? 'bg-emerald-500' : 'bg-amber'"
+                  />
+                  <div class="min-w-0 flex-1 leading-tight">
+                    <p class="text-sm font-medium text-midnight truncate">{{ paymentLabel(payment) }}</p>
+                    <p class="text-xs text-slate-500">
+                      {{ formatDate(payment.created_at) }} · {{ isPaymentComplete(payment) ? 'Paid' : 'Pending' }}
+                    </p>
+                  </div>
+                  <span class="text-sm font-semibold text-midnight">{{ formatMoney(payment.amount) }}</span>
+                </li>
+              </ul>
+            </section>
+          </aside>
+        </div>
+      </div>
+    </div>
+
+    <!-- Dialogs -->
+    <PayDialog
+      v-if="contract"
+      v-model:open="payOpen"
+      :contract="contract"
+      :item="payItem"
+    />
+
+    <Dialog v-model:open="showCloseContractConfirm">
+      <DialogContent class="sm:max-w-[425px]">
+        <DialogHeader>
+          <DialogTitle>Close contract</DialogTitle>
+          <DialogDescription>
+            Mark this contract as complete? You'll be asked to leave a review for the provider. This action cannot be undone.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <DialogClose as-child>
+            <Button type="button" variant="outline">Cancel</Button>
+          </DialogClose>
+          <Button
+            type="button"
+            variant="default"
+            :loading="closeContractLoading"
+            @click="confirmCloseContract"
+          >
+            Close contract
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    <Dialog v-model:open="showEndContractConfirm">
+      <DialogContent class="sm:max-w-[425px]">
+        <DialogHeader>
+          <DialogTitle>End contract</DialogTitle>
+          <DialogDescription>
+            Terminate this contract? No further work will be required. This action cannot be undone.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <DialogClose as-child>
+            <Button type="button" variant="outline">Cancel</Button>
+          </DialogClose>
+          <Button
+            type="button"
+            variant="default"
+            :loading="endContractLoading"
+            @click="confirmEndContract"
+          >
+            End contract
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    <Dialog v-model:open="showReviewModal" @update:open="(v: boolean) => !v && resetReviewForm()">
+      <DialogContent class="sm:max-w-[425px]">
+        <DialogHeader>
+          <DialogTitle>{{ reviewModalTitle }}</DialogTitle>
+          <DialogDescription>{{ reviewModalDescription }}</DialogDescription>
+        </DialogHeader>
+        <form class="space-y-4" @submit.prevent="submitReview">
+          <div>
+            <p class="text-slate-500 text-sm mb-2">Rating (1–5 stars)</p>
+            <div class="flex gap-1">
+              <button
+                v-for="i in 5"
+                :key="i"
+                type="button"
+                class="p-2 rounded-lg transition-colors"
+                :class="reviewForm.score >= i ? 'text-amber bg-amber/20' : 'text-slate-500 hover:text-slate-500'"
+                @click="reviewForm.score = i"
+              >
+                <span class="material-symbols-outlined filled text-2xl">star</span>
+              </button>
             </div>
           </div>
+          <div>
+            <label class="text-slate-500 text-sm block mb-2">Comment (optional)</label>
+            <textarea
+              v-model="reviewForm.comment"
+              class="w-full rounded-xl border border-slate-200 bg-white text-midnight p-3 min-h-[80px] text-sm focus:ring-2 focus:ring-amber/20"
+              placeholder="Share your experience..."
+            />
+          </div>
+          <DialogFooter>
+            <DialogClose as-child>
+              <Button type="button" variant="outline">Cancel</Button>
+            </DialogClose>
+            <Button type="submit" :loading="reviewSubmitting">
+              Submit review
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+    <Dialog v-model:open="showDeleteConfirm">
+      <DialogContent class="sm:max-w-[425px]">
+        <DialogHeader>
+          <DialogTitle>Delete contract</DialogTitle>
+          <DialogDescription>
+            Are you sure you want to delete this contract? This action cannot be undone.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <DialogClose as-child>
+            <Button type="button" variant="outline">Cancel</Button>
+          </DialogClose>
+          <Button
+            type="button"
+            variant="default"
+            class="bg-red-600 hover:bg-red-700 text-white"
+            :loading="deleteLoading"
+            @click="confirmDelete"
+          >
+            Delete
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    <Dialog v-model:open="showAddTimeEntry">
+      <DialogContent class="sm:max-w-[425px]">
+        <DialogHeader>
+          <DialogTitle>Log hours</DialogTitle>
+          <DialogDescription>
+            Enter the date and hours worked for this contract.
+          </DialogDescription>
+        </DialogHeader>
+        <div class="grid gap-4 py-4">
+          <div class="grid gap-2">
+            <label class="text-sm font-medium text-slate-700">Date</label>
+            <input
+              v-model="newTimeEntry.date"
+              type="date"
+              :min="timeEntryMinDate"
+              class="w-full px-3 py-2 rounded-lg bg-white border border-slate-200 text-midnight"
+            />
+          </div>
+          <div class="grid gap-2">
+            <label class="text-sm font-medium text-slate-700">Hours</label>
+            <input
+              v-model.number="newTimeEntry.hours"
+              type="number"
+              step="0.25"
+              min="0.25"
+              class="w-full px-3 py-2 rounded-lg bg-white border border-slate-200 text-midnight"
+            />
+          </div>
+          <div class="grid gap-2">
+            <label class="text-sm font-medium text-slate-700">Description (optional)</label>
+            <textarea
+              v-model="newTimeEntry.description"
+              rows="2"
+              class="w-full px-3 py-2 rounded-lg bg-white border border-slate-200 text-midnight"
+              placeholder="What did you work on?"
+            />
+          </div>
         </div>
-    </div>
+        <DialogFooter>
+          <DialogClose as-child>
+            <Button type="button" variant="outline">Cancel</Button>
+          </DialogClose>
+          <Button
+            type="button"
+            variant="default"
+            :loading="addTimeEntryLoading"
+            @click="submitTimeEntry"
+          >
+            Log hours
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    <Dialog v-model:open="showMilestoneDialog" @update:open="(v: boolean) => !v && resetMilestoneForm()">
+      <DialogContent class="sm:max-w-[425px]">
+        <DialogHeader>
+          <DialogTitle>{{ editingMilestoneId ? 'Edit milestone' : 'Add milestone' }}</DialogTitle>
+          <DialogDescription>
+            Split the fixed price into milestones. Amounts must sum to ${{ contract?.total_amount?.toLocaleString() }} before signing.
+          </DialogDescription>
+        </DialogHeader>
+        <div class="grid gap-4 py-4">
+          <div class="grid gap-2">
+            <label class="text-sm font-medium text-slate-700">Title</label>
+            <input
+              v-model="milestoneForm.title"
+              type="text"
+              class="w-full px-3 py-2 rounded-lg bg-white border border-slate-200 text-midnight"
+              placeholder="e.g. Design mockups"
+            />
+          </div>
+          <div class="grid gap-2">
+            <label class="text-sm font-medium text-slate-700">Amount ($)</label>
+            <input
+              v-model.number="milestoneForm.amount"
+              type="number"
+              min="0"
+              step="0.01"
+              class="w-full px-3 py-2 rounded-lg bg-white border border-slate-200 text-midnight"
+            />
+          </div>
+          <div class="grid gap-2">
+            <label class="text-sm font-medium text-slate-700">Due date (optional)</label>
+            <input
+              v-model="milestoneForm.due_date"
+              type="date"
+              class="w-full px-3 py-2 rounded-lg bg-white border border-slate-200 text-midnight"
+            />
+          </div>
+          <div class="grid gap-2">
+            <label class="text-sm font-medium text-slate-700">Description (optional)</label>
+            <textarea
+              v-model="milestoneForm.description"
+              rows="2"
+              class="w-full px-3 py-2 rounded-lg bg-white border border-slate-200 text-midnight"
+              placeholder="What is included in this milestone?"
+            />
+          </div>
+        </div>
+        <DialogFooter>
+          <DialogClose as-child>
+            <Button type="button" variant="outline">Cancel</Button>
+          </DialogClose>
+          <Button
+            type="button"
+            variant="default"
+            :loading="milestoneSaving"
+            @click="submitMilestone"
+          >
+            {{ editingMilestoneId ? 'Save' : 'Add milestone' }}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </AppLayout>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, reactive, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { onClickOutside } from '@vueuse/core'
+import { formatMoney } from '@/lib/utils'
+import UserAvatar from '@/components/UserAvatar.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useMessagingStore } from '@/stores/messaging'
 import { contractsService, type Contract, type ContractMilestone, type TimeEntry } from '@/services/contracts'
@@ -733,8 +782,6 @@ import { paymentsService, type Payment } from '@/services/payments'
 import { ratingsService, type Rating, type RatingType } from '@/services/ratings'
 import AppLayout from '@/components/AppLayout.vue'
 import SectionLoader from '@/components/SectionLoader.vue'
-import Card from '@/components/ui/Card.vue'
-import CardContent from '@/components/ui/CardContent.vue'
 import Button from '@/components/ui/Button.vue'
 import {
   Dialog,
@@ -746,6 +793,7 @@ import {
   DialogClose,
 } from '@/components/ui/dialog'
 import { toast } from 'vue-sonner'
+import PayDialog, { type PayItem } from '@/components/contracts/PayDialog.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -777,10 +825,184 @@ const reviewForm = reactive({ score: 5, comment: '' })
 const reviewSubmitting = ref(false)
 const reviewTypeRef = ref<RatingType | null>(null)
 const addTimeEntryLoading = ref(false)
-const payTimeEntriesLoading = ref(false)
 const convertScheduleLoading = ref(false)
 const linkedJob = ref<Job | null>(null)
 const newTimeEntry = reactive({ date: '', hours: 0, description: '' })
+
+const menuItemClass =
+  'flex w-full items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50'
+
+/* ---------- Header helpers ---------- */
+const moreMenuOpen = ref(false)
+const moreMenuRef = ref<HTMLElement | null>(null)
+onClickOutside(moreMenuRef, () => {
+  moreMenuOpen.value = false
+})
+
+const CONTRACT_STATUS: Record<string, { label: string; cls: string }> = {
+  DRAFT: { label: 'Draft', cls: 'bg-slate-100 text-slate-600' },
+  PENDING_SIGNATURES: { label: 'Awaiting signatures', cls: 'bg-amber/15 text-amber-dark' },
+  ACTIVE: { label: 'Active', cls: 'bg-emerald-50 text-emerald-700' },
+  COMPLETED: { label: 'Completed', cls: 'bg-slate-100 text-slate-700' },
+  TERMINATED: { label: 'Terminated', cls: 'bg-red-50 text-red-700' },
+  CANCELLED: { label: 'Cancelled', cls: 'bg-red-50 text-red-700' },
+}
+const statusMeta = computed(() => {
+  const st = contract.value?.status ?? ''
+  return CONTRACT_STATUS[st] ?? { label: st.replace(/_/g, ' ').toLowerCase(), cls: 'bg-slate-100 text-slate-600' }
+})
+const contractEnded = computed(() => ['TERMINATED', 'CANCELLED'].includes(contract.value?.status ?? ''))
+
+/** Draft → Signatures → Active → Completed (or Ended). */
+const lifecycle = computed(() => {
+  const order = ['DRAFT', 'PENDING_SIGNATURES', 'ACTIVE', 'COMPLETED']
+  const st = contract.value?.status ?? 'DRAFT'
+  // An ended contract stopped while active.
+  const idx = contractEnded.value ? 3 : Math.max(0, order.indexOf(st))
+  const labels = ['Draft', 'Signatures', 'Active', contractEnded.value ? statusMeta.value.label : 'Completed']
+  return labels.map((label, i) => ({
+    label,
+    state: i < idx || (i === idx && st === 'COMPLETED') ? 'done' : i === idx ? 'current' : 'todo',
+  }))
+})
+
+const linkedJobId = computed(() => (contract.value ? getJobId(contract.value) : undefined))
+
+const parties = computed(() => {
+  const c = contract.value
+  if (!c) return []
+  const me = String(authStore.user?.id ?? '')
+  return [
+    { role: 'Client', name: c.client_name || c.client_email || 'Client', isMe: String(c.client) === me, link: null as string | null },
+    {
+      role: 'Provider',
+      name: c.provider_name || c.provider_email || 'Provider',
+      isMe: String(c.provider) === me,
+      link: String(c.provider) === me ? null : `/providers/${c.provider}`,
+    },
+  ]
+})
+
+const signatureRows = computed(() => {
+  const c = contract.value
+  if (!c) return []
+  const sigFor = (userId: string) => (c.signatures ?? []).find((s) => String(s.signer) === String(userId))
+  const clientSig = sigFor(c.client)
+  const providerSig = sigFor(c.provider)
+  return [
+    { role: 'Client', name: parties.value[0]?.name ?? 'Client', signed: !!(c.signed_by_client || clientSig?.is_signed), signedAt: clientSig?.signed_at },
+    { role: 'Provider', name: parties.value[1]?.name ?? 'Provider', signed: !!(c.signed_by_provider || providerSig?.is_signed), signedAt: providerSig?.signed_at },
+  ]
+})
+
+const signatureNotice = computed(() => {
+  const c = contract.value
+  if (!c || !['DRAFT', 'PENDING_SIGNATURES'].includes(c.status)) return ''
+  const [client, provider] = signatureRows.value
+  if (canSign.value) {
+    const other = isClient.value ? provider : client
+    return other?.signed
+      ? `${other.name} has signed. Sign to make this contract active.`
+      : 'Review the details below, then sign. The contract becomes active once both of you sign.'
+  }
+  const waitingOn = !client?.signed ? client : !provider?.signed ? provider : null
+  return waitingOn ? `Waiting for ${waitingOn.name} to sign.` : ''
+})
+
+/* ---------- Work & money helpers ---------- */
+const totalHours = computed(() =>
+  Math.round(timeEntries.value.reduce((sum, e) => sum + Number(e.hours || 0), 0) * 100) / 100,
+)
+
+const TIME_ENTRY_STATUS: Record<string, { label: string; cls: string }> = {
+  PAID: { label: 'Paid', cls: 'bg-emerald-50 text-emerald-700' },
+  APPROVED: { label: 'Approved', cls: 'bg-sky-50 text-sky-700' },
+  PENDING_APPROVAL: { label: 'Pending approval', cls: 'bg-amber/15 text-amber-dark' },
+  REJECTED: { label: 'Rejected', cls: 'bg-red-50 text-red-700' },
+}
+function timeEntryStatusMeta(st: string) {
+  return TIME_ENTRY_STATUS[st] ?? { label: st, cls: 'bg-slate-100 text-slate-600' }
+}
+
+function milestoneStatusMeta(m: ContractMilestone) {
+  if (milestonePaid(m.id)) return { label: 'Paid', cls: 'bg-emerald-50 text-emerald-700' }
+  const map: Record<string, string> = {
+    PENDING: 'bg-slate-100 text-slate-600',
+    IN_PROGRESS: 'bg-sky-50 text-sky-700',
+    COMPLETED: 'bg-amber/15 text-amber-dark',
+    CANCELLED: 'bg-red-50 text-red-700',
+  }
+  return { label: milestoneStatusLabel(m.status), cls: map[m.status] ?? 'bg-slate-100 text-slate-600' }
+}
+
+function isPaymentComplete(p: Payment) {
+  return String(p.status).toUpperCase() === 'COMPLETED'
+}
+
+function paymentLabel(p: Payment) {
+  const msId = p.milestone_id || p.milestone
+  if (msId) return milestones.value.find((m) => m.id === msId)?.title || 'Milestone payment'
+  if (p.time_entry_id || p.time_entry) return 'Hours payment'
+  return p.description || 'Payment'
+}
+
+// ---------------- Paying ----------------
+const payOpen = ref(false)
+const payItem = ref<PayItem | null>(null)
+function openPay(item: PayItem) {
+  payItem.value = item
+  payOpen.value = true
+}
+
+/** Everything the client can pay right now, one row each. */
+const dueItems = computed(() => {
+  const c = contract.value
+  if (!c || !isClient.value || !canPayContract.value) return []
+  const rows: { key: string; title: string; sub: string; item: PayItem }[] = []
+  if (isFixedPrice.value && !hasMilestones.value && !fixedPricePaid.value) {
+    rows.push({ key: 'fixed', title: 'Full contract amount', sub: 'Single payment', item: { kind: 'fixed', amount: Number(c.total_amount) } })
+  }
+  for (const m of unpaidMilestones.value) {
+    rows.push({ key: m.id, title: m.title, sub: 'Milestone complete', item: { kind: 'milestone', amount: Number(m.amount), milestone: m } })
+  }
+  if (!isFixedPrice.value && approvedUnpaidTimeEntries.value.length) {
+    const hours = approvedUnpaidTimeEntries.value.reduce((t, e) => t + Number(e.hours ?? 0), 0)
+    rows.push({
+      key: 'hours',
+      title: `${hours.toLocaleString()} approved hour${hours === 1 ? '' : 's'}`,
+      sub: `${approvedUnpaidTimeEntries.value.length} time entr${approvedUnpaidTimeEntries.value.length === 1 ? 'y' : 'ies'}`,
+      item: { kind: 'hours', amount: totalUnpaidAmount.value, entries: approvedUnpaidTimeEntries.value },
+    })
+  }
+  return rows
+})
+const dueTotal = computed(() => dueItems.value.reduce((t, d) => t + d.item.amount, 0))
+const upcomingMilestoneCount = computed(() =>
+  milestones.value.filter((m) => !milestonePaid(m.id) && m.status !== 'COMPLETED' && m.status !== 'CANCELLED').length,
+)
+
+/** Back from Stripe checkout. */
+function handlePaymentReturn() {
+  const flag = route.query.payment
+  if (!flag) return
+  if (flag === 'success') {
+    toast.success('Payment received. It may take a moment to show as completed.')
+    // Stripe's webhook can land a few seconds after the redirect.
+    window.setTimeout(() => void loadContract(), 4000)
+  }
+  else if (flag === 'cancelled') toast('Checkout cancelled. You have not been charged.')
+  const { payment: _drop, ...rest } = route.query
+  router.replace({ query: rest })
+}
+
+const paidTotal = computed(() =>
+  payments.value.filter(isPaymentComplete).reduce((sum, p) => sum + Number(p.amount || 0), 0),
+)
+const paidPercent = computed(() => {
+  const total = Number(contract.value?.total_amount || 0)
+  if (!total) return 0
+  return Math.min(100, Math.round((paidTotal.value / total) * 100))
+})
 
 const approvedUnpaidTimeEntries = computed(() => {
   return timeEntries.value.filter(
@@ -877,10 +1099,6 @@ async function convertToFixed() {
 
 const unpaidMilestones = computed(() =>
   sortedMilestones.value.filter((m) => canPayMilestone(m))
-)
-
-const unpaidMilestonesTotal = computed(() =>
-  unpaidMilestones.value.reduce((sum, m) => sum + Number(m.amount ?? 0), 0)
 )
 
 const canEditMilestones = computed(() => {
@@ -1148,36 +1366,6 @@ async function rejectTimeEntry(entryId: string) {
   }
 }
 
-async function payAllTimeEntries() {
-  const c = contract.value
-  if (!c?.id || approvedUnpaidTimeEntries.value.length === 0) return
-  if (totalUnpaidAmount.value < 0.5) {
-    toast.error('Total payment must be at least $0.50. Please add more hours.')
-    return
-  }
-  payTimeEntriesLoading.value = true
-  try {
-    const res = await paymentsService.createCheckoutSessionForTimeEntries({
-      contract_id: c.id,
-      success_url: `${window.location.origin}/contracts/${c.id}?payment=success`,
-      cancel_url: `${window.location.origin}/contracts/${c.id}`,
-    })
-    const url = res.data?.url
-    if (url) {
-      toast.success('Redirecting to Stripe to complete payment.')
-      window.location.href = url
-    } else {
-      toast.error('Could not start checkout.')
-      payTimeEntriesLoading.value = false
-    }
-  } catch (err: any) {
-    const msg = err.response?.data?.error ?? err.response?.data?.detail ?? 'Failed to start payment.'
-    toast.error(msg)
-  } finally {
-    payTimeEntriesLoading.value = false
-  }
-}
-
 async function submitTimeEntry() {
   const c = contract.value
   if (!canLogHours.value) {
@@ -1430,6 +1618,7 @@ function closeMilestoneMenusOnOutsideClick() {
 }
 
 onMounted(() => {
+  handlePaymentReturn()
   loadContract()
   document.addEventListener('click', closeMilestoneMenusOnOutsideClick)
 })

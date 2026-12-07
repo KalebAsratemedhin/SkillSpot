@@ -19,6 +19,20 @@ from .presence import (
 )
 
 
+def _mark_delivered(user_id):
+    from django.contrib.auth import get_user_model
+    from django.db import close_old_connections
+    from .services import mark_delivered_for_user
+
+    close_old_connections()
+    try:
+        user = get_user_model().objects.get(pk=user_id)
+        mark_delivered_for_user(user)
+    except Exception:
+        import logging
+        logging.getLogger(__name__).exception('mark_delivered failed for %s', user_id)
+
+
 class PresenceMixin:
     """Shared online/offline tracking for chat + inbox sockets."""
 
@@ -80,6 +94,7 @@ class ChatConsumer(PresenceMixin, AsyncWebsocketConsumer):
         await self.channel_layer.group_add(self.room_group_name, self.channel_name)
         await self.accept()
         await self._presence_on_connect(user.id)
+        await database_sync_to_async(_mark_delivered)(user.id)
         # Tell this client the peer's current presence immediately.
         peer = await self._peer_presence(user.id)
         if peer:
@@ -148,7 +163,8 @@ class ChatConsumer(PresenceMixin, AsyncWebsocketConsumer):
         content = (data.get('content') or '').strip()
         if not content:
             return
-        ok = await self._create_message(user.id, content)
+        reply_to = data.get('reply_to') or None
+        ok = await self._create_message(user.id, content, reply_to)
         if not ok:
             await self.send(text_data=json.dumps({
                 'type': 'error',
@@ -156,10 +172,10 @@ class ChatConsumer(PresenceMixin, AsyncWebsocketConsumer):
             }))
 
     @database_sync_to_async
-    def _create_message(self, user_id, content):
+    def _create_message(self, user_id, content, reply_to_id=None):
         from django.contrib.auth import get_user_model
         from django.db import close_old_connections
-        from .models import Conversation
+        from .models import Conversation, Message
         from .services import create_and_broadcast_message
 
         close_old_connections()
@@ -167,10 +183,14 @@ class ChatConsumer(PresenceMixin, AsyncWebsocketConsumer):
         try:
             conv = Conversation.objects.get(id=self.conversation_id)
             sender = User.objects.get(pk=user_id)
+            reply_to = None
+            if reply_to_id:
+                reply_to = Message.objects.filter(pk=reply_to_id, conversation=conv).first()
             create_and_broadcast_message(
                 conversation=conv,
                 sender=sender,
                 content=content,
+                reply_to=reply_to,
             )
             return True
         except Exception:
@@ -178,6 +198,9 @@ class ChatConsumer(PresenceMixin, AsyncWebsocketConsumer):
 
     async def chat_message(self, event):
         await self.send(text_data=json.dumps(event['message']))
+
+    async def chat_receipt(self, event):
+        await self.send(text_data=json.dumps(event['payload']))
 
     async def presence_update(self, event):
         await self.send(text_data=json.dumps(event['payload']))
@@ -199,6 +222,8 @@ class InboxConsumer(PresenceMixin, AsyncWebsocketConsumer):
         await self.channel_layer.group_add(self.room_group_name, self.channel_name)
         await self.accept()
         await self._presence_on_connect(user.id)
+        # Any app tab open = messages sent while away have now been delivered.
+        await database_sync_to_async(_mark_delivered)(user.id)
 
     async def disconnect(self, close_code):
         await self._presence_on_disconnect()

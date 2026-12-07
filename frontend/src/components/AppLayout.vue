@@ -1,7 +1,7 @@
 <template>
-  <div :class="['flex flex-col bg-slate-50', isMessagesPage ? 'h-screen overflow-hidden' : 'min-h-screen']">
+  <div :class="['flex flex-col bg-slate-50', isMessagesPage ? 'h-dvh overflow-hidden' : 'min-h-screen']">
     <Header />
-    <main class="flex-1 ">
+    <main :class="['flex-1', isMessagesPage ? 'min-h-0' : '']">
       <slot />
     </main>
     <Footer v-if="!isMessagesPage" />

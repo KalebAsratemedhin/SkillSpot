@@ -424,7 +424,7 @@ class JobInvitationListCreateView(generics.ListCreateAPIView):
         job_id = self.request.query_params.get('job')
         if job_id:
             qs = qs.filter(job_id=job_id)
-        return qs.select_related('job', 'client', 'provider', 'client__profile', 'provider__profile')
+        return qs.select_related('job', 'client', 'provider', 'client__profile', 'provider__profile').prefetch_related('job__required_skills')
 
     def get_serializer_class(self):
         if self.request.method == 'POST':

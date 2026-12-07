@@ -36,7 +36,7 @@
               <p class="text-sm text-slate-500">{{ category.detail }}</p>
               <router-link
                 v-if="authStore.isAuthenticated"
-                to="/dashboard"
+                to="/jobs"
                 class="inline-flex items-center gap-2 mt-4 text-amber font-semibold hover:underline"
               >
                 Browse {{ category.name }} jobs

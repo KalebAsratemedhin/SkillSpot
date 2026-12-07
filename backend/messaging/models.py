@@ -144,6 +144,23 @@ class Message(models.Model):
         blank=True,
         help_text=_('Timestamp when the message was read')
     )
+    delivered_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=_("When the message reached the recipient's device (they were connected)")
+    )
+    reply_to = models.ForeignKey(
+        'self',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='replies',
+        help_text=_('Message this one replies to (same conversation)')
+    )
+    is_forwarded = models.BooleanField(
+        default=False,
+        help_text=_('Whether this message was forwarded from another chat')
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

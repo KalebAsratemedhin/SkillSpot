@@ -5,7 +5,9 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: 'bg-amber text-midnight font-extrabold hover:bg-amber-dark shadow-lg shadow-amber/30 transition-all hover:scale-105',
+        default: 'bg-midnight text-white font-semibold hover:bg-midnight-light',
+        /** For dark surfaces (header, dark cards) where the default would disappear. */
+        inverse: 'bg-white text-midnight font-semibold hover:bg-slate-100',
         secondary: 'bg-midnight text-white hover:bg-midnight-light',
         outline: 'border border-slate-200 bg-white text-midnight hover:bg-slate-50 hover:border-slate-300',
         ghost: 'hover:bg-accent hover:text-accent-foreground',

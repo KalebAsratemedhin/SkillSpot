@@ -5,7 +5,7 @@
         <div class="w-10 h-10 bg-amber rounded-xl flex items-center justify-center">
           <span class="material-symbols-outlined text-midnight font-bold">handyman</span>
         </div>
-        <span class="text-2xl font-extrabold tracking-tight">SkillSpot</span>
+        <span class="font-brand text-[1.7rem] font-bold leading-none tracking-[-0.03em]">SkillSpot</span>
       </div>
       <div class="z-10 max-w-lg">
         <div class="mb-8">
@@ -58,7 +58,7 @@
             <div class="w-8 h-8 bg-amber rounded-lg flex items-center justify-center">
               <span class="material-symbols-outlined text-midnight text-lg font-bold">handyman</span>
             </div>
-            <span class="text-xl font-bold text-midnight tracking-tight">SkillSpot</span>
+            <span class="font-brand text-2xl font-bold leading-none text-midnight tracking-[-0.03em]">SkillSpot</span>
           </div>
           <h1 class="text-3xl font-extrabold text-midnight mb-2">Sign In</h1>
           <p class="text-slate-600">Welcome back! Enter your details to continue.</p>
@@ -149,7 +149,7 @@ async function handleSubmit() {
     const validated = loginSchema.parse(form)
     await authStore.login(validated)
     const redirect = router.currentRoute.value.query.redirect as string
-    await router.push(redirect || '/dashboard')
+    await router.push(redirect || '/jobs')
   } catch (err: any) {
     if (err.name === 'ZodError') {
       err.errors?.forEach((error: any) => {

@@ -9,6 +9,7 @@ from .models import Conversation, Message
 from .realtime import (
     broadcast_chat_message,
     broadcast_inbox_to_participants,
+    broadcast_receipt,
     serialize_message_for_ws,
 )
 
@@ -59,6 +60,9 @@ def create_and_broadcast_message(
     sender,
     content: str,
     allow_empty: bool = False,
+    reply_to: Message | None = None,
+    is_forwarded: bool = False,
+    broadcast: bool = True,
 ) -> Message:
     """
     Create a message, bump the recipient's unread counter, update preview,
@@ -75,10 +79,24 @@ def create_and_broadcast_message(
     if sender.id not in (conversation.participant1_id, conversation.participant2_id):
         raise PermissionError('Sender is not a participant.')
 
+    if reply_to is not None and reply_to.conversation_id != conversation.id:
+        reply_to = None
+
+    recipient_id = (
+        conversation.participant1_id
+        if sender.id == conversation.participant2_id
+        else conversation.participant2_id
+    )
+    from .presence import is_online
+
     msg = Message.objects.create(
         conversation=conversation,
         sender=sender,
         content=text,
+        reply_to=reply_to,
+        is_forwarded=is_forwarded,
+        # Recipient has an open socket → it reaches their device right away.
+        delivered_at=timezone.now() if is_online(recipient_id) else None,
     )
 
     now = timezone.now()
@@ -99,10 +117,35 @@ def create_and_broadcast_message(
     Conversation.objects.filter(pk=conversation.pk).update(**updates)
     conversation.refresh_from_db()
 
-    payload = serialize_message_for_ws(msg)
-    broadcast_chat_message(conversation.id, payload)
+    if broadcast:
+        payload = serialize_message_for_ws(msg)
+        broadcast_chat_message(conversation.id, payload)
     broadcast_inbox_to_participants(conversation, event='conversation_updated')
     return msg
+
+
+def mark_delivered_for_user(user) -> int:
+    """
+    The user just connected: everything sent to them so far has now reached
+    their device. Stamp delivered_at and tell the senders' open chats.
+    """
+    from django.db.models import Q
+
+    now = timezone.now()
+    pending = (
+        Message.objects.filter(delivered_at__isnull=True)
+        .exclude(sender=user)
+        .filter(Q(conversation__participant1=user) | Q(conversation__participant2=user))
+    )
+    conversation_ids = list(pending.values_list('conversation_id', flat=True).distinct())
+    if not conversation_ids:
+        return 0
+    updated = Message.objects.filter(
+        pk__in=list(pending.values_list('pk', flat=True))
+    ).update(delivered_at=now)
+    for conversation_id in conversation_ids:
+        broadcast_receipt(conversation_id, user_id=user.id, status='delivered', at=now)
+    return updated
 
 
 def mark_conversation_read(*, conversation: Conversation, user) -> int:
@@ -114,11 +157,11 @@ def mark_conversation_read(*, conversation: Conversation, user) -> int:
         raise PermissionError('User is not a participant.')
 
     now = timezone.now()
-    updated = (
-        Message.objects.filter(conversation=conversation, is_read=False)
-        .exclude(sender=user)
-        .update(is_read=True, read_at=now)
-    )
+    incoming = Message.objects.filter(conversation=conversation).exclude(sender=user)
+    incoming.filter(delivered_at__isnull=True).update(delivered_at=now)
+    updated = incoming.filter(is_read=False).update(is_read=True, read_at=now)
+    if updated:
+        broadcast_receipt(conversation.id, user_id=user.id, status='read', at=now)
 
     if user.id == conversation.participant1_id:
         Conversation.objects.filter(pk=conversation.pk).update(participant1_unread=0)

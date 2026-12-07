@@ -60,6 +60,30 @@ export interface Message {
   sender_name?: string
   sender_email?: string
   attachments?: MessageAttachment[]
+  /** When the recipient read it (only meaningful on your own messages). */
+  read_at?: string | null
+  /** When it reached the recipient's device. */
+  delivered_at?: string | null
+  reply_to?: string | null
+  reply_preview?: MessageReplyPreview | null
+  is_forwarded?: boolean
+}
+
+export interface MessageReplyPreview {
+  id: string
+  sender: string | null
+  sender_name: string
+  content: string
+  has_attachments: boolean
+}
+
+/** Chat socket frame: `user_id` has received / read everything sent to them up to `at`. */
+export interface ReceiptFrame {
+  type: 'receipt'
+  conversation: string
+  user_id: string
+  status: 'delivered' | 'read'
+  at: string
 }
 
 export const messagingService = {
@@ -78,21 +102,26 @@ export const messagingService = {
   ): Promise<AxiosResponse<PaginatedResponse<Message>>> {
     return api.get(`/messaging/conversations/${conversationId}/messages/`, { params })
   },
-  sendMessage(conversationId: string, data: { content: string }): Promise<AxiosResponse<Message>> {
+  sendMessage(conversationId: string, data: { content: string; reply_to?: string }): Promise<AxiosResponse<Message>> {
     return api.post(`/messaging/conversations/${conversationId}/messages/`, data)
   },
   sendMessageWithFiles(
     conversationId: string,
-    data: { content?: string; files?: File[] }
+    data: { content?: string; files?: File[]; reply_to?: string }
   ): Promise<AxiosResponse<Message>> {
     const form = new FormData()
     const text = (data.content ?? '').trim()
     if (text) form.append('content', text)
     else form.append('content', '')
+    if (data.reply_to) form.append('reply_to', data.reply_to)
     for (const file of data.files ?? []) {
       form.append('files', file)
     }
     return api.post(`/messaging/conversations/${conversationId}/messages/`, form)
+  },
+  /** Copy a message (text + files) into another conversation. */
+  forwardMessage(targetConversationId: string, messageId: string): Promise<AxiosResponse<Message>> {
+    return api.post(`/messaging/conversations/${targetConversationId}/messages/`, { forward_of: messageId })
   },
   getMessage(id: string): Promise<AxiosResponse<Message>> {
     return api.get(`/messaging/messages/${id}/`)

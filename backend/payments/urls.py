@@ -8,6 +8,7 @@ from .views import (
     ConfirmStripePaymentView,
     stripe_webhook,
     PaymentHistoryView,
+    PaymentSummaryView,
     StripeConnectOnboardView,
     StripeConnectStatusView,
     StripeConnectLoginView,
@@ -24,6 +25,7 @@ urlpatterns = [
     path('<uuid:payment_id>/confirm/', ConfirmStripePaymentView.as_view(), name='confirm_stripe_payment'),
     path('webhook/stripe/', stripe_webhook, name='stripe_webhook'),
     path('history/', PaymentHistoryView.as_view(), name='payment_history'),
+    path('summary/', PaymentSummaryView.as_view(), name='payment_summary'),
     # Stripe Connect endpoints
     path('stripe-connect/onboard/', StripeConnectOnboardView.as_view(), name='stripe_connect_onboard'),
     path('stripe-connect/status/', StripeConnectStatusView.as_view(), name='stripe_connect_status'),

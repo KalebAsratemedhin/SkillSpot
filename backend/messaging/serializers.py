@@ -20,18 +20,25 @@ class MessageSerializer(serializers.ModelSerializer):
     sender_email = serializers.EmailField(source='sender.email', read_only=True)
     sender_name = serializers.SerializerMethodField()
     attachments = MessageAttachmentSerializer(many=True, read_only=True)
+    reply_preview = serializers.SerializerMethodField()
 
     class Meta:
         model = Message
         fields = (
             'id', 'conversation', 'sender', 'sender_email', 'sender_name',
-            'content', 'is_read', 'read_at', 'attachments',
+            'content', 'is_read', 'read_at', 'delivered_at', 'attachments',
+            'reply_to', 'reply_preview', 'is_forwarded',
             'created_at', 'updated_at'
         )
         read_only_fields = (
             'id', 'sender', 'sender_email', 'sender_name',
-            'is_read', 'read_at', 'created_at', 'updated_at'
+            'is_read', 'read_at', 'delivered_at', 'reply_to', 'reply_preview',
+            'is_forwarded', 'created_at', 'updated_at'
         )
+
+    def get_reply_preview(self, obj):
+        from .realtime import reply_preview_for
+        return reply_preview_for(obj)
 
     def get_sender_name(self, obj):
         if hasattr(obj.sender, 'profile') and obj.sender.profile:
@@ -41,10 +48,16 @@ class MessageSerializer(serializers.ModelSerializer):
 
 class MessageCreateSerializer(serializers.ModelSerializer):
     content = serializers.CharField(required=False, allow_blank=True, default='')
+    reply_to = serializers.UUIDField(required=False, allow_null=True)
+    forward_of = serializers.UUIDField(
+        required=False,
+        allow_null=True,
+        help_text='Copy this message (text + files) into the conversation as a forward.',
+    )
 
     class Meta:
         model = Message
-        fields = ('content',)
+        fields = ('content', 'reply_to', 'forward_of')
 
     def validate_content(self, value):
         text = (value or '').strip()
@@ -64,8 +77,42 @@ class MessageCreateSerializer(serializers.ModelSerializer):
                 'You are not a participant in this conversation.'
             )
 
+        reply_to_id = attrs.pop('reply_to', None)
+        attrs['reply_message'] = None
+        if reply_to_id:
+            reply_message = Message.objects.filter(
+                pk=reply_to_id, conversation=conversation
+            ).first()
+            if reply_message is None:
+                raise serializers.ValidationError({
+                    'reply_to': 'You can only reply to a message in this conversation.',
+                })
+            attrs['reply_message'] = reply_message
+
+        forward_of = attrs.pop('forward_of', None)
+        attrs['forward_source'] = None
+        if forward_of:
+            source = (
+                Message.objects.select_related('conversation')
+                .prefetch_related('attachments')
+                .filter(pk=forward_of)
+                .first()
+            )
+            if source is None or sender.id not in (
+                source.conversation.participant1_id,
+                source.conversation.participant2_id,
+            ):
+                raise serializers.ValidationError({
+                    'forward_of': 'Message not found.',
+                })
+            attrs['forward_source'] = source
+
         text = (attrs.get('content') or '').strip()
-        if not text and not files:
+        source = attrs['forward_source']
+        if source is not None and not text:
+            text = source.content or ''
+        source_has_files = bool(source is not None and source.attachments.exists())
+        if not text and not files and not source_has_files:
             raise serializers.ValidationError({
                 'content': 'Message content or a file is required.',
             })
@@ -80,13 +127,30 @@ class MessageCreateSerializer(serializers.ModelSerializer):
         sender = self.context['sender']
         files = self.context.get('files') or []
         text = validated_data.get('content') or ''
+        source = validated_data.get('forward_source')
+        source_attachments = list(source.attachments.all()) if source is not None else []
+        has_files = bool(files or source_attachments)
 
         message = create_and_broadcast_message(
             conversation=conversation,
             sender=sender,
             content=text,
-            allow_empty=bool(files),
+            allow_empty=has_files,
+            reply_to=validated_data.get('reply_message'),
+            is_forwarded=source is not None,
+            # With files, broadcast once below — after attachments exist.
+            broadcast=not has_files,
         )
+
+        # Forwarded files point at the same stored object; no re-upload.
+        for att in source_attachments:
+            MessageAttachment.objects.create(
+                message=message,
+                file=att.file.name,
+                file_name=att.file_name,
+                file_size=att.file_size,
+                file_type=att.file_type,
+            )
 
         for uploaded in files:
             MessageAttachment.objects.create(
@@ -97,17 +161,18 @@ class MessageCreateSerializer(serializers.ModelSerializer):
                 file_type=(getattr(uploaded, 'content_type', None) or '')[:100],
             )
 
-        if files:
+        if has_files:
             from .realtime import broadcast_chat_message, serialize_message_for_ws
             from .models import Conversation as ConversationModel
 
-            preview = text[:100] if text else (files[0].name[:100] if files else 'Shared a file')
+            first_name = files[0].name if files else source_attachments[0].file_name
+            preview = text[:100] if text else (first_name or 'Shared a file')[:100]
             ConversationModel.objects.filter(pk=conversation.pk).update(
                 last_message_preview=preview
             )
             # Re-broadcast so peers get attachment metadata.
             message = (
-                Message.objects.select_related('sender')
+                Message.objects.select_related('sender', 'reply_to__sender__profile')
                 .prefetch_related('attachments')
                 .get(pk=message.pk)
             )
@@ -308,8 +373,10 @@ class MessageMarkReadSerializer(serializers.Serializer):
                     participant2_unread=remaining
                 )
             conversation.refresh_from_db()
-            from .realtime import broadcast_inbox_update
+            from .realtime import broadcast_inbox_update, broadcast_receipt
             broadcast_inbox_update(user.id, conversation, event='conversation_read')
+            if updated:
+                broadcast_receipt(conversation.id, user_id=user.id, status='read', at=now)
             return updated
 
         return mark_conversation_read(conversation=conversation, user=user)

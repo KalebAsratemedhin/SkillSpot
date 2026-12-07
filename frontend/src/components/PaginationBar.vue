@@ -114,7 +114,7 @@ const contentClass = computed(() =>
 
 const itemClass = computed(() =>
   isDark.value
-    ? 'focus:bg-white/10 focus:text-white data-[highlighted]:bg-white/10 data-[highlighted]:text-white'
+    ? 'text-slate-200 focus:bg-white/10 focus:text-white data-[highlighted]:bg-white/10 data-[highlighted]:text-white data-[state=checked]:text-white'
     : 'focus:bg-slate-100 focus:text-slate-900 data-[highlighted]:bg-slate-100 data-[highlighted]:text-slate-900'
 )
 

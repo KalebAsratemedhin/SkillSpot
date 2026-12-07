@@ -20,7 +20,6 @@
             <Button
               variant="default"
               size="lg"
-              class="bg-amber text-midnight hover:bg-amber/90"
               @click="router.push('/profile')"
             >
               Continue to Profile
@@ -81,7 +80,6 @@
             <Button
               variant="default"
               size="lg"
-              class="bg-amber text-midnight hover:bg-amber/90"
               @click="router.push('/profile')"
             >
               Try again from Profile
@@ -109,7 +107,6 @@
         <Button
           variant="default"
           size="lg"
-          class="bg-amber text-midnight hover:bg-amber/90"
           @click="router.push('/profile')"
         >
           Go to Profile

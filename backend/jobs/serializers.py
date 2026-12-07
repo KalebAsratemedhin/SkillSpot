@@ -73,6 +73,7 @@ class JobSerializer(serializers.ModelSerializer):
     )
     applications_count = serializers.SerializerMethodField()
     accepted_applications_count = serializers.SerializerMethodField()
+    activity_summary = serializers.SerializerMethodField()
 
     class Meta:
         model = Job
@@ -82,7 +83,7 @@ class JobSerializer(serializers.ModelSerializer):
             'budget_min', 'budget_max', 'currency', 'address', 'location',
             'is_remote', 'status', 'payment_schedule', 'required_skills',
             'skill_ids', 'deadline', 'applications_count',
-            'accepted_applications_count', 'created_at', 'updated_at', 'closed_at'
+            'accepted_applications_count', 'activity_summary', 'created_at', 'updated_at', 'closed_at'
         )
         read_only_fields = (
             'id', 'client', 'client_profile', 'client_rating', 'my_application',
@@ -200,6 +201,35 @@ class JobSerializer(serializers.ModelSerializer):
 
     def get_accepted_applications_count(self, obj):
         return obj.applications.filter(status=JobApplication.ApplicationStatus.ACCEPTED).count()
+
+    def get_activity_summary(self, obj):
+        """
+        Hiring activity counts for the job page (counts only, safe for anyone who can see the job).
+        Skipped in lists to avoid extra queries per row.
+
+        interviews: providers in the interview stage, via an accepted proposal or an accepted invite.
+        hires: contracts on this job that were signed (active or completed).
+        """
+        if self.parent is not None:
+            return None
+        from contracts.models import Contract
+
+        accepted_app_providers = set(
+            obj.applications.filter(status=JobApplication.ApplicationStatus.ACCEPTED)
+            .values_list('provider_id', flat=True)
+        )
+        accepted_invite_providers = set(
+            obj.invitations.filter(status='ACCEPTED').values_list('provider_id', flat=True)
+        )
+        return {
+            'proposals': obj.applications.count(),
+            'invites': obj.invitations.count(),
+            'interviews': len(accepted_app_providers | accepted_invite_providers),
+            'hires': Contract.objects.filter(
+                job=obj,
+                status__in=[Contract.ContractStatus.ACTIVE, Contract.ContractStatus.COMPLETED],
+            ).values('provider_id').distinct().count(),
+        }
 
 
 class JobCreateSerializer(serializers.ModelSerializer):
@@ -373,13 +403,16 @@ class JobInvitationSerializer(serializers.ModelSerializer):
     provider_email = serializers.EmailField(source='provider.email', read_only=True)
     provider_name = serializers.SerializerMethodField()
     job_title = serializers.CharField(source='job.title', read_only=True, allow_null=True)
+    client_avatar = serializers.SerializerMethodField()
+    provider_avatar = serializers.SerializerMethodField()
+    job_summary = serializers.SerializerMethodField()
 
     class Meta:
         model = JobInvitation
         fields = (
-            'id', 'job', 'job_title', 'client', 'client_email', 'client_name',
-            'provider', 'provider_email', 'provider_name', 'message', 'status',
-            'invited_at', 'responded_at'
+            'id', 'job', 'job_title', 'job_summary', 'client', 'client_email', 'client_name',
+            'client_avatar', 'provider', 'provider_email', 'provider_name', 'provider_avatar',
+            'message', 'status', 'invited_at', 'responded_at'
         )
         read_only_fields = ('id', 'client', 'status', 'invited_at', 'responded_at')
 
@@ -392,6 +425,33 @@ class JobInvitationSerializer(serializers.ModelSerializer):
         if hasattr(obj.provider, 'profile') and obj.provider.profile:
             return obj.provider.profile.full_name
         return obj.provider.email
+
+    def _avatar(self, user):
+        from profiles.serializers import _absolute_avatar
+        return _absolute_avatar(self.context.get('request'), getattr(user, 'profile', None))
+
+    def get_client_avatar(self, obj):
+        return self._avatar(obj.client)
+
+    def get_provider_avatar(self, obj):
+        return self._avatar(obj.provider)
+
+    def get_job_summary(self, obj):
+        """Enough of the job to render an invitation card without fetching the job."""
+        job = obj.job
+        if job is None:
+            return None
+        return {
+            'title': job.title,
+            'status': job.status,
+            'budget_min': float(job.budget_min) if job.budget_min is not None else None,
+            'budget_max': float(job.budget_max) if job.budget_max is not None else None,
+            'payment_schedule': job.payment_schedule,
+            'address': job.address or '',
+            'required_skills': [
+                {'id': str(s.id), 'name': s.name} for s in job.required_skills.all()
+            ],
+        }
 
 
 class JobInvitationCreateSerializer(serializers.ModelSerializer):

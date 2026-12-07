@@ -6,6 +6,30 @@ from channels.layers import get_channel_layer
 from django.db.models import Sum
 
 
+def reply_preview_for(msg):
+    """Compact quote of the message being replied to (or None)."""
+    parent = getattr(msg, 'reply_to', None)
+    if parent is None:
+        return None
+    sender = parent.sender
+    profile = getattr(sender, 'profile', None) if sender else None
+    try:
+        has_attachments = parent.attachments.exists()
+    except Exception:
+        has_attachments = False
+    return {
+        'id': str(parent.id),
+        'sender': str(parent.sender_id) if parent.sender_id else None,
+        'sender_name': (profile.full_name if profile and profile.full_name else (sender.email if sender else '')),
+        'content': (parent.content or '')[:200],
+        'has_attachments': has_attachments,
+    }
+
+
+def _iso(value):
+    return value.isoformat() if value else None
+
+
 def serialize_message_for_ws(msg):
     attachments = []
     try:
@@ -25,11 +49,41 @@ def serialize_message_for_ws(msg):
         'sender': str(msg.sender_id),
         'content': msg.content,
         'is_read': msg.is_read,
-        'created_at': msg.created_at.isoformat() if msg.created_at else None,
-        'updated_at': msg.updated_at.isoformat() if msg.updated_at else None,
+        'read_at': _iso(msg.read_at),
+        'delivered_at': _iso(msg.delivered_at),
+        'reply_to': str(msg.reply_to_id) if msg.reply_to_id else None,
+        'reply_preview': reply_preview_for(msg),
+        'is_forwarded': bool(msg.is_forwarded),
+        'created_at': _iso(msg.created_at),
+        'updated_at': _iso(msg.updated_at),
         'sender_email': msg.sender.email if msg.sender else None,
         'attachments': attachments,
     }
+
+
+def broadcast_receipt(conversation_id, *, user_id, status, at):
+    """
+    Tell the open chat that ``user_id`` has received (status='delivered') or
+    read (status='read') every message sent to them up to ``at``.
+
+    Frame: {"type": "receipt", "conversation": id, "user_id": id, "status": ..., "at": iso}
+    """
+    channel_layer = get_channel_layer()
+    if channel_layer is None:
+        return
+    async_to_sync(channel_layer.group_send)(
+        f'chat_{conversation_id}',
+        {
+            'type': 'chat_receipt',
+            'payload': {
+                'type': 'receipt',
+                'conversation': str(conversation_id),
+                'user_id': str(user_id),
+                'status': status,
+                'at': _iso(at),
+            },
+        },
+    )
 
 
 def total_unread_for_user(user) -> int:

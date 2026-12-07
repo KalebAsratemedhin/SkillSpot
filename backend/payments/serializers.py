@@ -26,14 +26,18 @@ class PaymentSerializer(serializers.ModelSerializer):
     milestone_title = serializers.CharField(source='milestone.title', read_only=True, allow_null=True)
     time_entry_id = serializers.UUIDField(source='time_entry.id', read_only=True, allow_null=True)
     transactions = PaymentTransactionSerializer(many=True, read_only=True)
+    direction = serializers.SerializerMethodField()
+    counterpart = serializers.SerializerMethodField()
+    time_entry_date = serializers.DateField(source='time_entry.date', read_only=True, allow_null=True)
 
     class Meta:
         model = Payment
         fields = (
             'id', 'contract', 'contract_title', 'milestone', 'milestone_title',
-            'time_entry', 'time_entry_id',
+            'time_entry', 'time_entry_id', 'time_entry_date',
             'payer', 'payer_email', 'payer_name', 'recipient', 'recipient_email',
-            'recipient_name', 'amount', 'currency', 'status', 'payment_method',
+            'recipient_name', 'direction', 'counterpart',
+            'amount', 'platform_fee', 'provider_amount', 'currency', 'status', 'payment_method',
             'stripe_payment_intent_id', 'stripe_charge_id', 'stripe_refund_id',
             'description', 'metadata', 'transactions',
             'created_at', 'updated_at', 'completed_at', 'failed_at'
@@ -48,6 +52,31 @@ class PaymentSerializer(serializers.ModelSerializer):
         if hasattr(obj.payer, 'profile') and obj.payer.profile:
             return obj.payer.profile.full_name
         return obj.payer.email
+
+    def _viewer(self):
+        request = self.context.get('request')
+        return getattr(request, 'user', None)
+
+    def get_direction(self, obj):
+        """'out' = the viewer paid it, 'in' = the viewer received it."""
+        viewer = self._viewer()
+        if viewer is not None and obj.payer_id == getattr(viewer, 'id', None):
+            return 'out'
+        return 'in'
+
+    def get_counterpart(self, obj):
+        """The other person on the payment, from the viewer's side."""
+        from profiles.serializers import _absolute_avatar
+
+        other = obj.recipient if self.get_direction(obj) == 'out' else obj.payer
+        if other is None:
+            return None
+        profile = getattr(other, 'profile', None)
+        return {
+            'id': str(other.id),
+            'name': (profile.full_name if profile and profile.full_name else other.email),
+            'avatar': _absolute_avatar(self.context.get('request'), profile) if profile else None,
+        }
 
     def get_recipient_name(self, obj):
         if hasattr(obj.recipient, 'profile') and obj.recipient.profile:

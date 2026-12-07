@@ -6,6 +6,7 @@ import {
   type Conversation,
   type Message,
   type CreateConversationPayload,
+  type ReceiptFrame,
 } from '@/services/messaging'
 import { useAuthStore } from '@/stores/auth'
 import { useNotificationsStore } from '@/stores/notifications'
@@ -78,6 +79,40 @@ export const useMessagingStore = defineStore('messaging', () => {
   let inboxConnectInFlight: Promise<boolean> | null = null
   let inboxFetchMissingInFlight = false
 
+  /**
+   * Conversation the user has open on screen (set by the Messages page).
+   * New messages there are read on arrival, so they must not raise unread
+   * badges (header chat icon, inbox list).
+   */
+  let viewingConversationId: string | null = null
+  let markReadTimer: ReturnType<typeof setTimeout> | null = null
+
+  function isViewing(conversationId: string | null | undefined) {
+    return (
+      !!conversationId &&
+      viewingConversationId === String(conversationId) &&
+      typeof document !== 'undefined' &&
+      document.visibilityState === 'visible'
+    )
+  }
+
+  /** Debounced so a burst of incoming messages costs one request. */
+  function scheduleMarkRead(conversationId: string) {
+    if (markReadTimer) clearTimeout(markReadTimer)
+    markReadTimer = setTimeout(() => {
+      markReadTimer = null
+      if (isViewing(conversationId)) void markAsRead(conversationId)
+    }, 300)
+  }
+
+  function setViewingConversation(id: string | null) {
+    viewingConversationId = id ? String(id) : null
+    if (!viewingConversationId && markReadTimer) {
+      clearTimeout(markReadTimer)
+      markReadTimer = null
+    }
+  }
+
   function clearEchoWaiters() {
     while (echoWaiters.length) {
       const w = echoWaiters.shift()!
@@ -105,6 +140,27 @@ export const useMessagingStore = defineStore('messaging', () => {
     if (messages.value.some((m) => m.id === msg.id)) return
     // Live / send path: new messages are newest — append (API list is already chronological).
     messages.value = [...messages.value, msg]
+  }
+
+  /** Peer received / read our messages up to `at`: upgrade their ticks. */
+  function applyReceipt(frame: ReceiptFrame) {
+    const at = frame.at
+    if (!at) return
+    const atMs = new Date(at).getTime()
+    let changed = false
+    const next = messages.value.map((m) => {
+      if (String(m.sender) === String(frame.user_id) || String(m.id).startsWith('temp-')) return m
+      if (new Date(m.created_at).getTime() > atMs + 1000) return m
+      if (frame.status === 'read') {
+        if (m.read_at) return m
+        changed = true
+        return { ...m, is_read: true, read_at: at, delivered_at: m.delivered_at || at }
+      }
+      if (m.delivered_at) return m
+      changed = true
+      return { ...m, delivered_at: at }
+    })
+    if (changed) messages.value = next
   }
 
   function removeMessageById(id: string) {
@@ -236,11 +292,20 @@ export const useMessagingStore = defineStore('messaging', () => {
   }
 
   async function applyInboxUpdate(payload: InboxUpdatePayload) {
-    if (typeof payload.total_unread === 'number') {
-      unreadCount.value = payload.total_unread
+    const slice = payload.conversation
+    let total = payload.total_unread
+
+    // The open chat's new messages are being read as they arrive: don't count them.
+    if (slice?.id && isViewing(String(slice.id)) && (slice.unread_count ?? 0) > 0) {
+      if (typeof total === 'number') total = Math.max(0, total - (slice.unread_count ?? 0))
+      slice.unread_count = 0
+      scheduleMarkRead(String(slice.id))
     }
 
-    const slice = payload.conversation
+    if (typeof total === 'number') {
+      unreadCount.value = total
+    }
+
     if (!slice?.id) return
 
     const patched = patchConversationFromInbox(slice)
@@ -545,11 +610,14 @@ export const useMessagingStore = defineStore('messaging', () => {
     }
   }
 
-  async function sendMessage(conversationId: string, content: string) {
+  async function sendMessage(conversationId: string, content: string, replyTo?: Message | null) {
     try {
       loading.value = true
       error.value = null
-      const response = await messagingService.sendMessage(conversationId, { content })
+      const response = await messagingService.sendMessage(conversationId, {
+        content,
+        ...(replyTo ? { reply_to: replyTo.id } : {}),
+      })
       appendMessage(response.data)
       return response.data
     } catch (err: any) {
@@ -730,10 +798,17 @@ export const useMessagingStore = defineStore('messaging', () => {
               applyPresenceUpdate(data)
               return
             }
+            if (data && typeof data === 'object' && 'type' in data && (data as { type?: string }).type === 'receipt') {
+              const frame = data as unknown as ReceiptFrame
+              if (String(frame.conversation) === String(conversationId)) applyReceipt(frame)
+              return
+            }
             const msg = data as Message
             if (msg?.id != null && (msg.content != null || msg.attachments?.length)) {
               appendMessage(msg)
               notifyEcho(msg)
+              const fromOther = String(msg.sender) !== String(useAuthStore().user?.id ?? '')
+              if (fromOther && isViewing(conversationId)) scheduleMarkRead(conversationId)
             }
           } catch {
             // ignore parse errors
@@ -813,7 +888,8 @@ export const useMessagingStore = defineStore('messaging', () => {
   async function sendChatMessage(
     conversationId: string,
     content: string,
-    files: File[] = []
+    files: File[] = [],
+    replyTo: Message | null = null
   ): Promise<Message | null> {
     const text = content.trim()
     if (!text && !files.length) return null
@@ -826,8 +902,18 @@ export const useMessagingStore = defineStore('messaging', () => {
       conversation: conversationId,
       sender: senderId,
       content: text || (files[0]?.name ?? ''),
-      is_read: true,
+      is_read: false,
       created_at: new Date().toISOString(),
+      reply_to: replyTo?.id ?? null,
+      reply_preview: replyTo
+        ? {
+            id: replyTo.id,
+            sender: replyTo.sender,
+            sender_name: replyTo.sender_name || '',
+            content: (replyTo.content || '').slice(0, 200),
+            has_attachments: !!replyTo.attachments?.length,
+          }
+        : null,
       attachments: files.map((f, i) => ({
         id: `temp-att-${i}`,
         file: null,
@@ -846,6 +932,7 @@ export const useMessagingStore = defineStore('messaging', () => {
         const response = await messagingService.sendMessageWithFiles(conversationId, {
           content: text,
           files,
+          ...(replyTo ? { reply_to: replyTo.id } : {}),
         })
         removeMessageById(tempId)
         appendMessage(response.data)
@@ -863,7 +950,7 @@ export const useMessagingStore = defineStore('messaging', () => {
     const ws = chatWs.value
     if (connected && ws && ws.readyState === WebSocket.OPEN) {
       try {
-        ws.send(JSON.stringify({ type: 'send_message', content: text }))
+        ws.send(JSON.stringify({ type: 'send_message', content: text, ...(replyTo ? { reply_to: replyTo.id } : {}) }))
         const echoed = await waitForEcho(text, 5000)
         if (echoed) {
           removeMessageById(tempId)
@@ -880,10 +967,18 @@ export const useMessagingStore = defineStore('messaging', () => {
 
     removeMessageById(tempId)
     try {
-      return await sendMessage(conversationId, text)
+      return await sendMessage(conversationId, text, replyTo)
     } catch (err) {
       throw err
     }
+  }
+
+  /** Forward a message into another conversation; shows it if that chat is open. */
+  async function forwardMessage(targetConversationId: string, messageId: string) {
+    const response = await messagingService.forwardMessage(targetConversationId, messageId)
+    if (activeConversationId === targetConversationId) appendMessage(response.data)
+    void fetchConversations({ silent: true })
+    return response.data
   }
 
   async function markAsRead(conversationId: string) {
@@ -934,5 +1029,7 @@ export const useMessagingStore = defineStore('messaging', () => {
     disconnectInbox,
     markAsRead,
     fetchUnreadCount,
+    setViewingConversation,
+    forwardMessage,
   }
 })

@@ -51,6 +51,7 @@ export default {
         },
       },
       fontFamily: {
+        brand: ['Bricolage Grotesque', 'Space Grotesk', 'sans-serif'],
         display: ['Space Grotesk', 'Inter', 'sans-serif'],
         sans: ['Plus Jakarta Sans', 'Inter', 'sans-serif'],
       },

@@ -823,6 +823,88 @@ def stripe_webhook(request):
     return JsonResponse({'status': 'success'})
 
 
+class PaymentSummaryView(generics.GenericAPIView):
+    """
+    Totals for the payments page, over all of the user's payments (not one page).
+
+    paid / received: completed money out / in (received is net of platform fees).
+    pending: started but not settled (PENDING / PROCESSING), both directions.
+    monthly: last 6 months of completed money out + in, oldest first.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        from datetime import date
+        from django.db.models import Count, Sum
+        from django.db.models.functions import Coalesce, TruncMonth
+
+        user = request.user
+        done = Payment.PaymentStatus.COMPLETED
+        open_states = [Payment.PaymentStatus.PENDING, Payment.PaymentStatus.PROCESSING]
+        mine = Payment.objects.filter(models.Q(payer=user) | models.Q(recipient=user))
+        out_q = mine.filter(payer=user)
+        in_q = mine.filter(recipient=user)
+        zero = models.Value(Decimal('0'), output_field=models.DecimalField(max_digits=12, decimal_places=2))
+
+        def total(qs, field='amount'):
+            return qs.aggregate(t=Coalesce(Sum(field), zero))['t']
+
+        received_net = in_q.filter(status=done).aggregate(
+            t=Coalesce(Sum(Coalesce('provider_amount', 'amount')), zero)
+        )['t']
+
+        today = timezone.now().date()
+        month_start = today.replace(day=1)
+        # First day of the month five months back.
+        y, m = month_start.year, month_start.month - 5
+        while m <= 0:
+            m += 12
+            y -= 1
+        since = date(y, m, 1)
+
+        def by_month(qs, field):
+            rows = (
+                qs.filter(status=done, completed_at__date__gte=since)
+                .annotate(month=TruncMonth('completed_at'))
+                .values('month')
+                .annotate(t=Coalesce(Sum(field), zero))
+            )
+            return {r['month'].date().replace(day=1) if hasattr(r['month'], 'date') else r['month']: r['t'] for r in rows}
+
+        out_months = by_month(out_q, 'amount')
+        in_months = by_month(in_q, Coalesce('provider_amount', 'amount'))
+        monthly = []
+        cy, cm = since.year, since.month
+        for _ in range(6):
+            key = date(cy, cm, 1)
+            monthly.append({
+                'month': key.isoformat(),
+                'paid': str(out_months.get(key, Decimal('0'))),
+                'received': str(in_months.get(key, Decimal('0'))),
+            })
+            cm += 1
+            if cm > 12:
+                cm, cy = 1, cy + 1
+
+        counts = dict(mine.values_list('status').annotate(n=Count('id')))
+        return Response({
+            'currency': 'USD',
+            'paid': str(total(out_q.filter(status=done))),
+            'received': str(received_net),
+            'fees': str(total(in_q.filter(status=done), 'platform_fee')),
+            'pending_out': str(total(out_q.filter(status__in=open_states))),
+            'pending_in': str(total(in_q.filter(status__in=open_states))),
+            'this_month_paid': str(total(out_q.filter(status=done, completed_at__date__gte=month_start))),
+            'this_month_received': str(
+                in_q.filter(status=done, completed_at__date__gte=month_start).aggregate(
+                    t=Coalesce(Sum(Coalesce('provider_amount', 'amount')), zero)
+                )['t']
+            ),
+            'counts': {k: counts.get(k, 0) for k in Payment.PaymentStatus.values},
+            'monthly': monthly,
+        })
+
+
 class PaymentHistoryView(generics.ListAPIView):
     """
     Get payment history for a user

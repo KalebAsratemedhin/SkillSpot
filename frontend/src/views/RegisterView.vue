@@ -5,7 +5,7 @@
         <div class="w-10 h-10 bg-amber rounded-xl flex items-center justify-center">
           <span class="material-symbols-outlined text-midnight font-bold">handyman</span>
         </div>
-        <span class="text-2xl font-extrabold tracking-tight">SkillSpot</span>
+        <span class="font-brand text-[1.7rem] font-bold leading-none tracking-[-0.03em]">SkillSpot</span>
       </div>
       <div class="z-10 max-w-lg">
         <div class="mb-8">
@@ -58,7 +58,7 @@
             <div class="w-8 h-8 bg-amber rounded-lg flex items-center justify-center">
               <span class="material-symbols-outlined text-midnight text-lg font-bold">handyman</span>
             </div>
-            <span class="text-xl font-bold text-midnight tracking-tight">SkillSpot</span>
+            <span class="font-brand text-2xl font-bold leading-none text-midnight tracking-[-0.03em]">SkillSpot</span>
           </div>
           <h1 class="text-3xl font-extrabold text-midnight mb-2">Join SkillSpot</h1>
           <p class="text-slate-600">Start your journey today. Pick your role to begin.</p>
@@ -239,7 +239,7 @@ async function handleSubmit() {
   try {
     const validated = registerSchema.parse(form)
     await authStore.register(validated)
-    router.push('/dashboard')
+    router.push('/jobs')
   } catch (err: any) {
     if (err.name === 'ZodError') {
       const first = err.issues?.[0]

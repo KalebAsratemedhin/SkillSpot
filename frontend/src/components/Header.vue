@@ -7,34 +7,11 @@
             <path d="M44 11.2727C44 14.0109 39.8386 16.3957 33.69 17.6364C39.8386 18.877 44 21.2618 44 24C44 26.7382 39.8386 29.123 33.69 30.3636C39.8386 31.6043 44 33.9891 44 36.7273C44 40.7439 35.0457 44 24 44C12.9543 44 4 40.7439 4 36.7273C4 33.9891 8.16144 31.6043 14.31 30.3636C8.16144 29.123 4 26.7382 4 24C4 21.2618 8.16144 18.877 14.31 17.6364C8.16144 16.3957 4 14.0109 4 11.2727C4 7.25611 12.9543 4 24 4C35.0457 4 44 7.25611 44 11.2727Z" fill="currentColor"></path>
           </svg>
         </div>
-        <h2 class="text-lg md:text-2xl font-extrabold leading-tight tracking-tight uppercase italic">SkillSpot</h2>
+        <h2 class="font-brand text-xl md:text-[1.7rem] font-bold leading-none tracking-[-0.03em]">SkillSpot</h2>
       </router-link>
       <nav v-if="authStore.isAuthenticated" class="hidden lg:flex flex-1 justify-center gap-6 xl:gap-10 items-center">
-        <div class="relative group">
-          <button type="button" class="text-sm font-semibold hover:text-amber transition-colors flex items-center gap-1">
-            Jobs
-            <span class="material-symbols-outlined text-base">expand_more</span>
-          </button>
-          <div class="absolute left-0 top-full pt-1 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-50">
-            <div class="rounded-lg border border-white/10 bg-midnight/95 backdrop-blur-md shadow-xl py-1 min-w-[160px]">
-              <router-link to="/browse" class="block px-4 py-2 text-sm font-medium hover:bg-white/10 hover:text-amber transition-colors">Browse</router-link>
-              <router-link
-                v-if="authStore.isClient"
-                to="/jobs"
-                class="block px-4 py-2 text-sm font-medium hover:bg-white/10 hover:text-amber transition-colors"
-              >
-                My Jobs
-              </router-link>
-              <router-link
-                v-if="authStore.isProvider"
-                to="/applications"
-                class="block px-4 py-2 text-sm font-medium hover:bg-white/10 hover:text-amber transition-colors"
-              >
-                Requests
-              </router-link>
-            </div>
-          </div>
-        </div>
+        <router-link to="/jobs" :class="navLinkClass('/jobs')">Jobs</router-link>
+        <router-link v-if="authStore.isProvider" to="/opportunities" :class="navLinkClass('/opportunities')">Opportunities</router-link>
         <router-link to="/messages" class="relative text-sm font-semibold hover:text-amber transition-colors">
           Messages
           <span
@@ -58,12 +35,12 @@
         </div>
       </nav>
       <nav v-else class="hidden md:flex flex-1 justify-center gap-8 items-center">
-        <router-link to="/browse" class="text-sm font-semibold hover:text-amber transition-colors">Browse</router-link>
+        <router-link to="/jobs" :class="navLinkClass('/jobs')">Jobs</router-link>
       </nav>
       <div class="flex items-center gap-2 sm:gap-4 md:gap-6">
         <template v-if="authStore.isAuthenticated">
           <router-link v-if="authStore.isClient" to="/jobs/create" class="hidden sm:block">
-            <Button variant="default" size="default" class="min-w-[100px] md:min-w-[120px] h-10 md:h-11 px-4 md:px-5 text-sm rounded-lg shadow-[0_4px_14px_0_rgba(245,158,11,0.39)] active:scale-95">
+            <Button variant="inverse" size="default" class="min-w-[100px] md:min-w-[120px] h-10 md:h-11 px-4 md:px-5 text-sm rounded-lg">
               Post a Job
             </Button>
           </router-link>
@@ -125,7 +102,7 @@
         <template v-else>
           <router-link to="/login" class="text-sm font-semibold hover:text-amber transition-colors hidden sm:block">Login</router-link>
           <router-link to="/register">
-            <Button variant="default" size="default" class="rounded-full h-9 md:h-11 px-5 md:px-7 text-sm">
+            <Button variant="inverse" size="default" class="rounded-lg h-9 md:h-11 px-5 md:px-6 text-sm">
               Join Today
             </Button>
           </router-link>
@@ -137,7 +114,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { onClickOutside } from '@vueuse/core'
 import { useAuthStore } from '@/stores/auth'
 import { useMessagingStore } from '@/stores/messaging'
@@ -151,6 +128,12 @@ const messagingStore = useMessagingStore()
 const notificationsStore = useNotificationsStore()
 const profilesStore = useProfilesStore()
 const router = useRouter()
+const route = useRoute()
+
+function navLinkClass(prefix: string) {
+  const active = route.path === prefix || route.path.startsWith(`${prefix}/`)
+  return ['text-sm font-semibold transition-colors hover:text-amber', active ? 'text-amber' : '']
+}
 const avatarMenuOpen = ref(false)
 const avatarMenuRef = ref<HTMLElement | null>(null)
 const loggingOut = ref(false)

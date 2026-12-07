@@ -1,6 +1,25 @@
 <template>
-  <div class="ss-location-map relative isolate h-full min-h-0 w-full overflow-hidden bg-slate-100">
+  <div
+    class="ss-location-map relative isolate h-full min-h-0 w-full overflow-hidden bg-slate-100"
+    @mouseleave="disableWheelZoom"
+  >
     <div ref="containerEl" class="absolute inset-0 z-0 h-full w-full" />
+    <!-- Page scroll passes over the map until the user engages with it. -->
+    <Transition
+      enter-from-class="opacity-0"
+      leave-to-class="opacity-0"
+      enter-active-class="transition-opacity duration-150"
+      leave-active-class="transition-opacity duration-300"
+    >
+      <div
+        v-if="wheelHint"
+        class="pointer-events-none absolute inset-0 z-[1000] flex items-center justify-center bg-midnight/30"
+      >
+        <span class="rounded-lg bg-midnight/90 px-3 py-1.5 text-xs font-medium text-white">
+          Click the map to zoom with scroll
+        </span>
+      </div>
+    </Transition>
   </div>
 </template>
 
@@ -11,6 +30,7 @@ import {
   addBasemapTiles,
   createMapPinIcon,
   DEFAULT_MAP_CENTER,
+  MAP_MAX_ZOOM,
 } from '@/lib/mapPin'
 
 const props = withDefaults(
@@ -22,6 +42,8 @@ const props = withDefaults(
     interactive?: boolean
     tooltip?: string
     zoom?: number
+    /** Zoom used when coords arrive from outside (search pick, loaded job). */
+    focusZoom?: number
     centerLat?: number
     centerLng?: number
   }>(),
@@ -31,6 +53,7 @@ const props = withDefaults(
     interactive: true,
     tooltip: '',
     zoom: 6,
+    focusZoom: 16,
     centerLat: DEFAULT_MAP_CENTER.lat,
     centerLng: DEFAULT_MAP_CENTER.lng,
   }
@@ -41,6 +64,34 @@ const emit = defineEmits<{
 }>()
 
 const containerEl = ref<HTMLElement | null>(null)
+const wheelHint = ref(false)
+let wheelHintTimer: number | null = null
+
+/** Below this, a click is too coarse to be a real location: zoom in first. */
+const PRECISE_ZOOM = 13
+
+function enableWheelZoom() {
+  map?.scrollWheelZoom.enable()
+  wheelHint.value = false
+}
+
+function disableWheelZoom() {
+  map?.scrollWheelZoom.disable()
+  wheelHint.value = false
+}
+
+function onWheelWhileLocked(e: WheelEvent) {
+  if (!map || map.scrollWheelZoom.enabled()) return
+  if (e.ctrlKey || e.metaKey) {
+    // Pinch-zoom on trackpads arrives as ctrl+wheel — honour it.
+    e.preventDefault()
+    map.setZoom(map.getZoom() + (e.deltaY < 0 ? 1 : -1))
+    return
+  }
+  wheelHint.value = true
+  if (wheelHintTimer != null) window.clearTimeout(wheelHintTimer)
+  wheelHintTimer = window.setTimeout(() => (wheelHint.value = false), 1200)
+}
 
 let map: LeafletMap | null = null
 let marker: LeafletMarker | null = null
@@ -156,11 +207,14 @@ async function initMap() {
 
   const startLat = shouldShowPin() ? (props.lat as number) : props.centerLat
   const startLng = shouldShowPin() ? (props.lng as number) : props.centerLng
-  const startZoom = shouldShowPin() ? Math.max(props.zoom, 14) : props.zoom
+  const startZoom = shouldShowPin() ? Math.max(props.zoom, props.focusZoom) : props.zoom
 
   map = L.map(el, {
     zoomControl: false,
-    scrollWheelZoom: true,
+    // Off until the user clicks the map, so scrolling the page never gets hijacked into zooming.
+    scrollWheelZoom: false,
+    maxZoom: MAP_MAX_ZOOM,
+    minZoom: 2,
     attributionControl: true,
     wheelPxPerZoomLevel: 120,
     wheelDebounceTime: 40,
@@ -177,9 +231,16 @@ async function initMap() {
 
   addBasemapTiles(map, L)
 
+  map.on('mousedown touchstart focus', enableWheelZoom)
+  el.addEventListener('wheel', onWheelWhileLocked, { passive: false })
+
   if (props.interactive) {
     map.on('click', (e) => {
       const { lat, lng } = e.latlng
+      // Zoomed out to a whole region: treat the click as "zoom here" and drop a provisional pin.
+      if (map!.getZoom() < PRECISE_ZOOM) {
+        map!.flyTo(e.latlng, Math.max(PRECISE_ZOOM + 2, map!.getZoom()), { duration: 0.5 })
+      }
       const roundedLat = Math.round(lat * 1e6) / 1e6
       const roundedLng = Math.round(lng * 1e6) / 1e6
       lastPicked = { lat: roundedLat, lng: roundedLng }
@@ -207,6 +268,8 @@ async function initMap() {
 
 function destroyMap() {
   clearRefreshTimers()
+  if (wheelHintTimer != null) window.clearTimeout(wheelHintTimer)
+  containerEl.value?.removeEventListener('wheel', onWheelWhileLocked)
   if (resizeDebounceTimer != null) {
     window.clearTimeout(resizeDebounceTimer)
     resizeDebounceTimer = null
@@ -238,8 +301,12 @@ watch(
     // Skip re-pan when this update came from our own click.
     if (samePick(props.lat, props.lng)) return
     lastPicked = null
-    // External coord change (e.g. load existing job) — gentle recenter, no zoom fight.
-    map.panTo([props.lat, props.lng], { animate: true, duration: 0.2 })
+    // External coord change (search pick / loaded job): bring the pin into view at street level.
+    if (map.getZoom() < PRECISE_ZOOM) {
+      map.flyTo([props.lat, props.lng], props.focusZoom, { duration: 0.6 })
+    } else {
+      map.panTo([props.lat, props.lng], { animate: true, duration: 0.25 })
+    }
   }
 )
 </script>

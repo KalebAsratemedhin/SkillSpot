@@ -37,13 +37,13 @@ const router = createRouter({
       meta: { requiresGuest: true },
     },
     {
+      // Old URL: the browse page is now the Jobs page.
       path: '/browse',
-      name: 'browse',
-      component: () => import('@/views/BrowseView.vue'),
+      redirect: (to) => ({ path: '/jobs', query: to.query }),
     },
     {
       path: '/providers',
-      redirect: { path: '/browse', query: { tab: 'providers' } },
+      redirect: { path: '/jobs', query: { tab: 'providers' } },
     },
     {
       path: '/providers/:userId',
@@ -51,16 +51,16 @@ const router = createRouter({
       component: () => import('@/views/ProviderDetailView.vue'),
     },
     {
+      // Old post-login home; kept so bookmarks and stale links still land somewhere.
       path: '/dashboard',
-      name: 'dashboard',
-      component: () => import('@/views/DashboardView.vue'),
-      meta: { requiresAuth: true },
+      redirect: '/jobs',
     },
     {
       path: '/jobs',
       name: 'jobs',
       component: () => import('@/views/JobsView.vue'),
-      meta: { requiresAuth: true },
+      // Public; the "My jobs" tab needs to know the user's role up front.
+      meta: { resolveAuth: true },
     },
     {
       path: '/jobs/create',
@@ -81,14 +81,19 @@ const router = createRouter({
       // Public read; apply/message still gated in the view
     },
     {
+      // Providers' proposals + invitations. Clients manage both inside each job.
+      path: '/opportunities',
+      name: 'opportunities',
+      component: () => import('@/views/OpportunitiesView.vue'),
+      meta: { requiresAuth: true, providerOnly: true },
+    },
+    {
       path: '/applications',
-      name: 'applications',
-      component: () => import('@/views/ApplicationsView.vue'),
-      meta: { requiresAuth: true },
+      redirect: (to) => ({ name: 'opportunities', query: { tab: to.query.tab === 'invitations' ? undefined : 'proposals' } }),
     },
     {
       path: '/invitations',
-      redirect: { name: 'applications', query: { tab: 'invitations' } },
+      redirect: { name: 'opportunities', query: { tab: 'invitations' } },
     },
     {
       path: '/profile',
@@ -121,10 +126,10 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      // Contracts are created in a panel on the Contracts page.
       path: '/contracts/create',
       name: 'contract-create',
-      component: () => import('@/views/ContractCreateView.vue'),
-      meta: { requiresAuth: true },
+      redirect: (to) => ({ path: '/contracts', query: { ...to.query, new: '1' } }),
     },
     {
       path: '/contracts/:id',
@@ -139,22 +144,9 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
-      path: '/payments/contract/:contractId',
-      name: 'payment-contract-fixed',
-      component: () => import('@/views/PaymentView.vue'),
-      meta: { requiresAuth: true },
-    },
-    {
-      path: '/payments/contract/:contractId/time-entry/:timeEntryId',
-      name: 'payment-contract-time-entry',
-      component: () => import('@/views/PaymentView.vue'),
-      meta: { requiresAuth: true },
-    },
-    {
-      path: '/payments/contract/:contractId/milestone/:milestoneId',
-      name: 'payment-contract-milestone',
-      component: () => import('@/views/PaymentView.vue'),
-      meta: { requiresAuth: true },
+      // Old checkout pages; paying now happens in a dialog on the contract page.
+      path: '/payments/contract/:contractId/:rest(.*)*',
+      redirect: (to) => ({ path: `/contracts/${to.params.contractId}` }),
     },
     {
       path: '/stripe/onboarding/return',
@@ -174,7 +166,7 @@ const router = createRouter({
 router.beforeEach(async (to, _from, next) => {
   const authStore = useAuthStore()
 
-  const needsAuthCertainty = !!(to.meta.requiresAuth || to.meta.requiresGuest)
+  const needsAuthCertainty = !!(to.meta.requiresAuth || to.meta.requiresGuest || to.meta.resolveAuth)
   if (needsAuthCertainty && authStore.accessToken && !authStore.user) {
     await authStore.initialize()
   }
@@ -184,8 +176,13 @@ router.beforeEach(async (to, _from, next) => {
     return
   }
 
+  if (to.meta.providerOnly && !authStore.isProvider) {
+    next({ name: 'jobs', query: { tab: 'mine' } })
+    return
+  }
+
   if (to.meta.requiresGuest && authStore.isAuthenticated) {
-    next({ name: 'dashboard' })
+    next({ name: 'jobs' })
     return
   }
 

@@ -2,27 +2,9 @@
   <section
     ref="heroRef"
     class="relative isolate flex min-h-[calc(100svh-4rem)] items-center overflow-hidden bg-ink text-white"
-    @mousemove="onMove"
   >
-    <!-- Aurora -->
     <div class="pointer-events-none absolute inset-0 -z-10">
-      <motion.div
-        class="absolute -left-40 -top-40 size-[620px] rounded-full bg-amber/30 blur-[140px] will-change-transform"
-        :animate="{ x: [0, 140, -40, 0], y: [0, 90, 160, 0], scale: [1, 1.2, 0.9, 1] }"
-        :transition="{ duration: 20, repeat: Infinity, ease: 'easeInOut' }"
-      />
-      <motion.div
-        class="absolute -right-32 top-10 size-[560px] rounded-full bg-orange-500/15 blur-[140px] will-change-transform"
-        :animate="{ x: [0, -120, 60, 0], y: [0, 120, -40, 0], scale: [1, 0.85, 1.15, 1] }"
-        :transition="{ duration: 24, repeat: Infinity, ease: 'easeInOut' }"
-      />
-      <motion.div
-        class="absolute bottom-[-220px] left-1/3 size-[520px] rounded-full bg-orange-600/20 blur-[150px] will-change-transform"
-        :animate="{ x: [0, 100, -120, 0], y: [0, -80, 20, 0] }"
-        :transition="{ duration: 26, repeat: Infinity, ease: 'easeInOut' }"
-      />
       <div class="hero-grid absolute inset-0" />
-      <motion.div class="absolute inset-0" :style="{ background: spotlight }" />
       <div class="noise absolute inset-0" />
     </div>
 
@@ -48,7 +30,7 @@
             <AnimatePresence mode="wait">
               <motion.span
                 :key="trades[tradeIndex]"
-                class="text-gradient-amber font-serif-accent absolute left-0 top-0 inline-block whitespace-nowrap pr-4 italic font-normal tracking-[-0.02em]"
+                class="text-amber font-serif-accent absolute left-0 top-0 inline-block whitespace-nowrap pr-4 italic font-normal tracking-[-0.02em]"
                 :initial="{ y: '100%', opacity: 0, filter: 'blur(8px)' }"
                 :animate="{ y: '0%', opacity: 1, filter: 'blur(0px)' }"
                 :exit="{ y: '-100%', opacity: 0, filter: 'blur(8px)' }"
@@ -86,7 +68,7 @@
         >
           <MagneticButton>
             <router-link
-              to="/browse"
+              to="/jobs?tab=providers"
               class="btn-shine group relative inline-flex h-14 items-center gap-3 overflow-hidden rounded-full bg-amber px-8 text-base font-bold text-midnight shadow-[0_0_40px_-8px_rgba(245,158,11,0.8)] transition-shadow hover:shadow-[0_0_60px_-4px_rgba(245,158,11,0.9)]"
             >
               Browse professionals
@@ -219,7 +201,7 @@
             <p class="font-display text-2xl font-bold text-amber">$<AnimatedCounter :value="480" :decimals="2" :duration="1.8" /></p>
             <div class="mt-2 h-1.5 w-36 overflow-hidden rounded-full bg-white/10">
               <motion.div
-                class="h-full rounded-full bg-gradient-to-r from-amber to-orange-500"
+                class="h-full rounded-full bg-amber"
                 :initial="{ width: '0%' }"
                 :animate="{ width: '100%' }"
                 :transition="{ duration: 1.8, delay: 1.6, ease: [0.16, 1, 0.3, 1] }"
@@ -248,14 +230,12 @@
     </motion.div>
 
 
-
-    <div class="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-b from-transparent to-ink" />
   </section>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount } from 'vue'
-import { motion, AnimatePresence, useMotionValue, useMotionTemplate, useScroll, useTransform } from 'motion-v'
+import { motion, AnimatePresence, useScroll, useTransform } from 'motion-v'
 import MagneticButton from './MagneticButton.vue'
 import TiltCard from './TiltCard.vue'
 import AnimatedCounter from './AnimatedCounter.vue'
@@ -277,16 +257,6 @@ onMounted(() => {
   }, 2400)
 })
 onBeforeUnmount(() => clearInterval(timer))
-
-// Cursor spotlight
-const mx = useMotionValue(-1000)
-const my = useMotionValue(-1000)
-const spotlight = useMotionTemplate`radial-gradient(650px circle at ${mx}px ${my}px, rgba(245, 158, 11, 0.10), transparent 70%)`
-function onMove(e: MouseEvent) {
-  const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
-  mx.set(e.clientX - r.left)
-  my.set(e.clientY - r.top)
-}
 
 // Scroll-linked exit
 const heroRef = ref<HTMLElement | null>(null)

@@ -124,8 +124,8 @@ class MessageListCreateView(generics.ListCreateAPIView):
 
         queryset = (
             Message.objects.filter(conversation_id=conversation_id)
-            .select_related('sender', 'sender__profile')
-            .prefetch_related('attachments')
+            .select_related('sender', 'sender__profile', 'reply_to__sender__profile')
+            .prefetch_related('attachments', 'reply_to__attachments')
             .order_by('-created_at', '-id')
         )
 
@@ -177,7 +177,7 @@ class MessageListCreateView(generics.ListCreateAPIView):
         self.perform_create(serializer)
 
         message = (
-            Message.objects.select_related('sender', 'sender__profile')
+            Message.objects.select_related('sender', 'sender__profile', 'reply_to__sender__profile')
             .prefetch_related('attachments')
             .get(pk=serializer.instance.pk)
         )

@@ -1,248 +1,384 @@
 <template>
   <AppLayout>
-    <div class="w-full max-w-[1280px] mx-auto px-4 md:px-6 lg:px-10 py-6 md:py-10 flex flex-col gap-8 md:gap-10">
-      <div class="flex flex-col gap-2">
-        <span class="w-fit bg-amber/10 text-amber text-[10px] font-black px-3 py-1 rounded-full uppercase tracking-widest border border-amber/20">
-          {{ authStore.isProvider ? 'Earnings' : 'Payments' }}
-        </span>
-        <h1 class="text-2xl md:text-3xl font-bold text-midnight tracking-tight">
-          {{ authStore.isProvider ? 'Payment History' : 'Payment Management' }}
-        </h1>
-        <p class="text-slate-500 text-sm md:text-base">
-          {{ authStore.isProvider ? 'Track your earnings and completed milestones' : 'Manage payments and transaction history' }}
-        </p>
-      </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
-        <Card class="bg-gradient-to-br from-emerald-600 to-emerald-700 rounded-2xl border-0 shadow-lg shadow-emerald-900/20 p-6">
-          <div class="flex items-start justify-between">
-            <div>
-              <p class="text-emerald-100 text-xs font-black uppercase tracking-widest mb-2">Total {{ authStore.isProvider ? 'Earned' : 'Paid' }}</p>
-              <h3 class="text-white text-3xl font-black">${{ totalAmount.toLocaleString() }}</h3>
-            </div>
-            <div class="p-3 bg-white/20 rounded-xl">
-              <span class="material-symbols-outlined text-2xl text-white">{{ authStore.isProvider ? 'account_balance_wallet' : 'payment' }}</span>
-            </div>
-          </div>
-        </Card>
-
-        <Card class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
-          <div class="flex items-start justify-between">
-            <div>
-              <p class="text-slate-500 text-xs font-black uppercase tracking-widest mb-2">Completed</p>
-              <h3 class="text-midnight text-3xl font-black">{{ completedCount }}</h3>
-            </div>
-            <div class="p-3 bg-emerald-500/10 rounded-xl">
-              <span class="material-symbols-outlined text-2xl text-emerald-600">check_circle</span>
-            </div>
-          </div>
-        </Card>
-
-        <Card class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
-          <div class="flex items-start justify-between">
-            <div>
-              <p class="text-slate-500 text-xs font-black uppercase tracking-widest mb-2">Pending</p>
-              <h3 class="text-midnight text-3xl font-black">{{ pendingCount }}</h3>
-            </div>
-            <div class="p-3 bg-amber/10 rounded-xl">
-              <span class="material-symbols-outlined text-2xl text-amber">schedule</span>
-            </div>
-          </div>
-        </Card>
-      </div>
-
-      <div class="flex flex-wrap gap-3">
-        <Button
-          v-for="filter in statusFilters"
-          :key="filter.value"
-          :variant="selectedStatus === filter.value ? 'default' : 'outline'"
-          size="sm"
-          :class="filterButtonClass(filter.value)"
-          @click="selectedStatus = filter.value"
-        >
-          <span class="material-symbols-outlined mr-2 text-base">{{ filter.icon }}</span>
-          {{ filter.label }}
-        </Button>
-      </div>
-
-      <div v-if="loading && payments.length === 0" class="rounded-2xl border border-slate-200 bg-white px-6">
-        <SectionLoader :lines="6" />
-      </div>
-
-      <div v-else-if="!loading && payments.length === 0" class="text-center py-16">
-        <div class="inline-flex items-center justify-center size-20 rounded-full bg-slate-100 mb-4">
-          <span class="material-symbols-outlined text-4xl text-slate-400">receipt_long</span>
+    <div class="mx-auto w-full max-w-[1200px] px-4 md:px-6 lg:px-10 py-6 md:py-10">
+      <!-- Header -->
+      <div class="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <div>
+          <h1 class="text-2xl md:text-3xl font-bold tracking-tight text-midnight">{{ isEarner ? 'Earnings' : 'Payments' }}</h1>
+          <p class="mt-1 text-sm text-slate-500">
+            {{ isEarner ? 'Money you have been paid for your work, after SkillSpot fees.' : 'Everything you have paid for work on SkillSpot.' }}
+          </p>
         </div>
-        <p class="text-slate-500 mb-2">No payments found</p>
-        <p class="text-slate-400 text-sm">{{ selectedStatus === 'all' ? 'Payments will appear here once transactions are made' : `No ${selectedStatus} payments` }}</p>
+        <Button v-if="isEarner" variant="outline" :loading="stripeLoading" @click="openStripeDashboard">
+          <span class="material-symbols-outlined text-[18px]">account_balance</span>
+          Payout settings
+        </Button>
+        <router-link v-else to="/contracts">
+          <Button variant="outline">Go to contracts</Button>
+        </router-link>
       </div>
 
-      <div
-        v-else
-        class="space-y-4 transition-opacity duration-150"
-        :class="loading ? 'opacity-60 pointer-events-none' : 'opacity-100'"
-      >
-        <Card
-          v-for="payment in payments"
-          :key="payment.id"
-          class="bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition-all p-6"
-        >
-          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div class="flex-1 space-y-4">
-              <div class="flex items-center gap-3 flex-wrap">
-                <span
-                  :class="[
-                    'px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border',
-                    payment.status === 'COMPLETED' ? 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20' : '',
-                    payment.status === 'PENDING' ? 'bg-amber/10 text-amber border-amber/20' : '',
-                    payment.status === 'PROCESSING' ? 'bg-blue-500/10 text-blue-600 border-blue-500/20' : '',
-                    payment.status === 'FAILED' ? 'bg-red-500/10 text-red-600 border-red-500/20' : '',
-                    payment.status === 'REFUNDED' ? 'bg-purple-500/10 text-purple-600 border-purple-500/20' : '',
-                  ]"
-                >
-                  {{ payment.status }}
-                </span>
-                <span class="text-slate-500 text-sm font-mono">{{ formatDate(payment.created_at) }}</span>
-                <span class="text-slate-400 text-xs">ID: #{{ payment.id.slice(0, 8) }}</span>
-              </div>
+      <!-- Overview -->
+      <section class="mt-6 grid overflow-hidden rounded-2xl border border-slate-200 bg-white lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+        <div class="p-6 md:p-7">
+          <p class="text-sm text-slate-500">{{ isEarner ? 'Total earned' : 'Total paid' }}</p>
+          <p class="mt-1 text-4xl font-bold tracking-tight tabular-nums text-midnight">
+            <span v-if="summaryLoading && !summary" class="inline-block h-10 w-40 animate-pulse rounded-lg bg-slate-100" />
+            <template v-else>{{ money(headline) }}</template>
+          </p>
+          <p class="mt-1.5 text-sm text-slate-500">
+            <span class="font-semibold tabular-nums text-midnight">{{ money(thisMonth) }}</span> this month
+          </p>
 
-              <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <p class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-1">Contract</p>
-                  <p class="text-midnight text-sm font-mono">#{{ typeof payment.contract === 'string' ? payment.contract.slice(0, 8) : payment.contract?.id?.slice(0, 8) || 'N/A' }}</p>
-                </div>
-                <div>
-                  <p class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-1">Payment Method</p>
-                  <div class="flex items-center gap-2">
-                    <span class="material-symbols-outlined text-base text-slate-400">credit_card</span>
-                    <p class="text-midnight text-sm">{{ formatPaymentMethod(payment.payment_method) }}</p>
-                  </div>
-                </div>
-                <div>
-                  <p class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-1">{{ authStore.isProvider ? 'Platform Fee' : 'Transaction' }}</p>
-                  <p class="text-slate-600 text-sm">{{ payment.platform_fee ? `$${Number(payment.platform_fee).toLocaleString()}` : 'N/A' }}</p>
-                </div>
-              </div>
-
-              <div v-if="payment.description" class="text-slate-600 text-sm">
-                {{ payment.description }}
-              </div>
+          <dl class="mt-6 grid grid-cols-2 gap-3">
+            <div class="rounded-xl bg-slate-50 px-4 py-3">
+              <dt class="flex items-center gap-1.5 text-xs text-slate-500">
+                <span class="size-1.5 rounded-full bg-sky-500" />
+                {{ isEarner ? 'On the way' : 'Processing' }}
+              </dt>
+              <dd class="mt-1 font-semibold tabular-nums text-midnight">{{ money(pendingAmount) }}</dd>
             </div>
-
-            <div class="flex items-center gap-4">
-              <div class="text-right">
-                <p class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-1">Amount</p>
-                <p class="text-midnight text-2xl font-black">${{ payment.amount.toLocaleString() }}</p>
-                <p v-if="authStore.isProvider && payment.provider_amount" class="text-emerald-600 text-xs font-bold mt-1">
-                  You received: ${{ payment.provider_amount != null ? Number(payment.provider_amount).toLocaleString() : '0' }}
-                </p>
-              </div>
-              <router-link
-                v-if="typeof payment.contract === 'string'"
-                :to="`/contracts/${payment.contract}`"
-              >
-                <Button variant="outline" size="sm" class="border-slate-200 text-slate-600 hover:text-midnight hover:border-slate-300">
-                  <span class="material-symbols-outlined mr-2 text-base">visibility</span>
-                  View
-                </Button>
-              </router-link>
+            <div class="rounded-xl bg-slate-50 px-4 py-3">
+              <dt class="flex items-center gap-1.5 text-xs text-slate-500">
+                <span class="size-1.5 rounded-full bg-slate-400" />
+                {{ isEarner ? 'SkillSpot fees' : 'Payments made' }}
+              </dt>
+              <dd class="mt-1 font-semibold tabular-nums text-midnight">
+                {{ isEarner ? money(Number(summary?.fees ?? 0)) : (summary?.counts?.COMPLETED ?? 0) }}
+              </dd>
             </div>
+          </dl>
+        </div>
+
+        <!-- Last 6 months -->
+        <div class="border-t border-slate-100 p-6 md:p-7 lg:border-l lg:border-t-0">
+          <div class="flex items-baseline justify-between">
+            <p class="text-sm font-semibold text-midnight">Last 6 months</p>
+            <p class="text-xs text-slate-500">{{ hoveredMonth ? `${hoveredMonth.label}: ${money(hoveredMonth.value)}` : (isEarner ? 'Earned per month' : 'Paid per month') }}</p>
           </div>
-        </Card>
-      </div>
+          <div class="mt-5 flex h-40 items-end gap-3" @mouseleave="hoveredIndex = null">
+            <button
+              v-for="(m, i) in months"
+              :key="m.key"
+              type="button"
+              class="group flex h-full flex-1 flex-col items-center justify-end gap-2 focus:outline-none"
+              :aria-label="`${m.label}: ${money(m.value)}`"
+              @mouseenter="hoveredIndex = i"
+              @focus="hoveredIndex = i"
+            >
+              <div class="flex w-full flex-1 items-end">
+                <div
+                  class="w-full rounded-md transition-colors"
+                  :class="[
+                    m.value > 0 ? '' : 'bg-slate-100',
+                    m.value > 0 && (hoveredIndex === i || (hoveredIndex === null && i === months.length - 1)) ? 'bg-midnight' : '',
+                    m.value > 0 && !(hoveredIndex === i || (hoveredIndex === null && i === months.length - 1)) ? 'bg-slate-300 group-hover:bg-slate-400' : '',
+                  ]"
+                  :style="{ height: `${m.value > 0 ? Math.max(6, (m.value / maxMonth) * 100) : 3}%` }"
+                />
+              </div>
+              <span class="text-[11px]" :class="i === months.length - 1 ? 'font-semibold text-midnight' : 'text-slate-500'">{{ m.short }}</span>
+            </button>
+          </div>
+        </div>
+      </section>
 
-      <PaginationBar
-        v-if="!loading && totalCount > 0"
-        :current-page="currentPage"
-        :total-pages="totalPages"
-        :total-count="totalCount"
-        :page-size="pageSize"
-        :loading="loading"
-        @go-to-page="onGoToPage"
-        @update-page-size="onPageSizeChange"
-      />
+      <!-- Transactions -->
+      <section class="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <header class="flex flex-wrap items-center gap-3 border-b border-slate-100 px-5 py-4">
+          <h2 class="mr-auto text-base font-semibold text-midnight">Transactions</h2>
+          <div class="flex flex-wrap gap-1.5">
+            <button
+              v-for="f in visibleFilters"
+              :key="f.value"
+              type="button"
+              class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors"
+              :class="selectedStatus === f.value ? 'border-midnight bg-midnight text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'"
+              @click="selectedStatus = f.value"
+            >
+              {{ f.label }}
+              <span v-if="f.count != null" class="tabular-nums" :class="selectedStatus === f.value ? 'text-white/60' : 'text-slate-400'">{{ f.count }}</span>
+            </button>
+          </div>
+        </header>
+
+        <div v-if="loading && !payments.length" class="px-6"><SectionLoader :lines="6" /></div>
+
+        <div v-else-if="!payments.length" class="px-5 py-16 text-center">
+          <span class="material-symbols-outlined text-3xl text-slate-300">receipt_long</span>
+          <p class="mt-1 font-semibold text-midnight">{{ selectedStatus === 'all' ? 'No transactions yet' : 'Nothing here' }}</p>
+          <p class="mt-1 text-sm text-slate-500">
+            <template v-if="selectedStatus !== 'all'">No {{ statusMeta(selectedStatus).label.toLowerCase() }} payments.</template>
+            <template v-else-if="isEarner">Payments from clients show up here once they pay a milestone or approved hours.</template>
+            <template v-else>Pay for work from a contract and it shows up here.</template>
+          </p>
+        </div>
+
+        <div v-else :class="loading ? 'opacity-60 pointer-events-none' : ''" class="transition-opacity">
+          <template v-for="group in groupedPayments" :key="group.label">
+            <p class="sticky top-0 z-[1] border-b border-slate-100 bg-slate-50/95 px-5 py-2 text-xs font-semibold text-slate-500 backdrop-blur">
+              {{ group.label }}
+            </p>
+            <ul class="divide-y divide-slate-100">
+              <li v-for="p in group.items" :key="p.id">
+                <button
+                  type="button"
+                  class="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-5 py-4 text-left transition-colors hover:bg-slate-50/70 md:grid-cols-[auto_minmax(0,1fr)_8rem_7.5rem_8rem]"
+                  :aria-expanded="expandedId === p.id"
+                  @click="expandedId = expandedId === p.id ? null : p.id"
+                >
+                  <span
+                    class="grid size-10 place-items-center rounded-full"
+                    :class="isIncoming(p) ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-midnight'"
+                  >
+                    <span class="material-symbols-outlined text-[20px]">{{ isIncoming(p) ? 'south_west' : 'north_east' }}</span>
+                  </span>
+                  <span class="min-w-0">
+                    <span class="block truncate text-sm font-semibold text-midnight">{{ paymentTitle(p) }}</span>
+                    <span class="block truncate text-xs text-slate-500">
+                      {{ [p.contract_title, p.counterpart?.name ? `${isIncoming(p) ? 'from' : 'to'} ${p.counterpart.name}` : ''].filter(Boolean).join(' · ') }}
+                    </span>
+                  </span>
+                  <span class="hidden text-sm text-slate-500 md:block">{{ formatDay(p.completed_at || p.created_at) }}</span>
+                  <span class="hidden md:block">
+                    <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold" :class="statusMeta(p.status).chip">
+                      <span class="size-1.5 rounded-full" :class="statusMeta(p.status).dot" />
+                      {{ statusMeta(p.status).label }}
+                    </span>
+                  </span>
+                  <span class="text-right">
+                    <span
+                      class="block text-sm font-semibold tabular-nums"
+                      :class="[isIncoming(p) ? 'text-emerald-700' : 'text-midnight', p.status === 'FAILED' || p.status === 'CANCELLED' ? 'line-through opacity-50' : '']"
+                    >
+                      {{ isIncoming(p) ? '+' : '' }}{{ money(isIncoming(p) ? netOf(p) : Number(p.amount)) }}
+                    </span>
+                    <span class="block text-xs text-slate-500 md:hidden">{{ statusMeta(p.status).label }}</span>
+                  </span>
+                </button>
+
+                <!-- Details -->
+                <div v-if="expandedId === p.id" class="border-t border-slate-100 bg-slate-50/60 px-5 py-5 md:pl-[4.75rem]">
+                  <div class="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                    <dl class="space-y-2 text-sm">
+                      <div class="flex justify-between gap-4">
+                        <dt class="text-slate-500">{{ isIncoming(p) ? 'Client paid' : 'Amount' }}</dt>
+                        <dd class="tabular-nums text-midnight">{{ money(Number(p.amount)) }}</dd>
+                      </div>
+                      <div v-if="isIncoming(p)" class="flex justify-between gap-4">
+                        <dt class="text-slate-500">SkillSpot fee</dt>
+                        <dd class="tabular-nums text-midnight">−{{ money(Number(p.platform_fee ?? 0)) }}</dd>
+                      </div>
+                      <div v-if="isIncoming(p)" class="flex justify-between gap-4 border-t border-slate-200 pt-2 font-semibold">
+                        <dt class="text-midnight">You get</dt>
+                        <dd class="tabular-nums text-emerald-700">{{ money(netOf(p)) }}</dd>
+                      </div>
+                    </dl>
+                    <dl class="space-y-2 text-sm">
+                      <div class="flex justify-between gap-4">
+                        <dt class="text-slate-500">Status</dt>
+                        <dd class="text-midnight">{{ statusMeta(p.status).label }}</dd>
+                      </div>
+                      <div class="flex justify-between gap-4">
+                        <dt class="text-slate-500">{{ p.completed_at ? 'Completed' : 'Started' }}</dt>
+                        <dd class="text-midnight">{{ formatDateTime(p.completed_at || p.created_at) }}</dd>
+                      </div>
+                      <div class="flex justify-between gap-4">
+                        <dt class="text-slate-500">Method</dt>
+                        <dd class="text-midnight">{{ formatMethod(p.payment_method) }}</dd>
+                      </div>
+                      <div class="flex justify-between gap-4">
+                        <dt class="text-slate-500">Reference</dt>
+                        <dd>
+                          <button
+                            type="button"
+                            class="inline-flex items-center gap-1 font-mono text-xs text-slate-600 hover:text-midnight"
+                            title="Copy reference"
+                            @click.stop="copyRef(p)"
+                          >
+                            {{ shortRef(p) }}
+                            <span class="material-symbols-outlined text-[14px]">content_copy</span>
+                          </button>
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+                  <router-link
+                    v-if="contractIdOf(p)"
+                    :to="`/contracts/${contractIdOf(p)}`"
+                    class="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-midnight no-underline underline-offset-4 hover:underline"
+                  >
+                    Open contract
+                    <span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+                  </router-link>
+                </div>
+              </li>
+            </ul>
+          </template>
+        </div>
+
+        <div v-if="totalCount > pageSize" class="border-t border-slate-100 px-5 py-4">
+          <PaginationBar
+            :current-page="currentPage"
+            :total-pages="totalPages"
+            :total-count="totalCount"
+            :page-size="pageSize"
+            :loading="loading"
+            @go-to-page="onGoToPage"
+            @update-page-size="onPageSizeChange"
+          />
+        </div>
+      </section>
     </div>
   </AppLayout>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { toast } from 'vue-sonner'
 import { useAuthStore } from '@/stores/auth'
-import { paymentsService, type Payment } from '@/services/payments'
+import { paymentsService, type Payment, type PaymentSummary } from '@/services/payments'
 import AppLayout from '@/components/AppLayout.vue'
 import SectionLoader from '@/components/SectionLoader.vue'
-import Card from '@/components/ui/Card.vue'
-import Button from '@/components/ui/Button.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
+import Button from '@/components/ui/Button.vue'
 
 const authStore = useAuthStore()
+/** Providers see what they earned; everyone else sees what they paid. */
+const isEarner = computed(() => authStore.isProvider)
+
 const payments = ref<Payment[]>([])
 const totalCount = ref(0)
 const loading = ref(false)
-const selectedStatus = ref<string>('all')
+const selectedStatus = ref('all')
 const currentPage = ref(1)
-const pageSize = ref(10)
+const pageSize = ref(20)
+const expandedId = ref<string | null>(null)
 
-function filterButtonClass(value: string): string {
-  return selectedStatus.value === value
-    ? 'bg-amber text-midnight hover:bg-amber-dark'
-    : 'border-slate-200 text-slate-600 hover:text-midnight hover:border-slate-300 bg-white'
+const summary = ref<PaymentSummary | null>(null)
+const summaryLoading = ref(false)
+const stripeLoading = ref(false)
+const hoveredIndex = ref<number | null>(null)
+
+// ---------------- Summary ----------------
+const headline = computed(() => Number((isEarner.value ? summary.value?.received : summary.value?.paid) ?? 0))
+const thisMonth = computed(() =>
+  Number((isEarner.value ? summary.value?.this_month_received : summary.value?.this_month_paid) ?? 0),
+)
+const pendingAmount = computed(() => Number((isEarner.value ? summary.value?.pending_in : summary.value?.pending_out) ?? 0))
+
+const months = computed(() =>
+  (summary.value?.monthly ?? []).map((m) => {
+    const d = new Date(`${m.month}T00:00:00`)
+    return {
+      key: m.month,
+      short: d.toLocaleDateString(undefined, { month: 'short' }),
+      label: d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }),
+      value: Number(isEarner.value ? m.received : m.paid),
+    }
+  }),
+)
+const maxMonth = computed(() => Math.max(1, ...months.value.map((m) => m.value)))
+const hoveredMonth = computed(() => (hoveredIndex.value != null ? months.value[hoveredIndex.value] : null))
+
+// ---------------- Filters ----------------
+const STATUS: Record<string, { label: string; chip: string; dot: string }> = {
+  COMPLETED: { label: 'Completed', chip: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-500' },
+  PENDING: { label: 'Pending', chip: 'bg-slate-100 text-slate-600', dot: 'bg-slate-400' },
+  PROCESSING: { label: 'Processing', chip: 'bg-sky-50 text-sky-700', dot: 'bg-sky-500' },
+  FAILED: { label: 'Failed', chip: 'bg-rose-50 text-rose-700', dot: 'bg-rose-500' },
+  REFUNDED: { label: 'Refunded', chip: 'bg-violet-50 text-violet-700', dot: 'bg-violet-500' },
+  CANCELLED: { label: 'Cancelled', chip: 'bg-slate-100 text-slate-500', dot: 'bg-slate-300' },
+}
+function statusMeta(status: string) {
+  return STATUS[status] ?? { label: status, chip: 'bg-slate-100 text-slate-600', dot: 'bg-slate-400' }
 }
 
-const statusFilters = [
-  { value: 'all', label: 'All', icon: 'receipt_long' },
-  { value: 'COMPLETED', label: 'Completed', icon: 'check_circle' },
-  { value: 'PENDING', label: 'Pending', icon: 'schedule' },
-  { value: 'PROCESSING', label: 'Processing', icon: 'sync' },
-  { value: 'FAILED', label: 'Failed', icon: 'error' },
-]
-
-const totalPages = computed(() => Math.max(1, Math.ceil(totalCount.value / pageSize.value)))
-
-const totalAmount = computed(() => {
-  return payments.value
-    .filter(p => p.status === 'COMPLETED')
-    .reduce((sum, p) => {
-      if (authStore.isProvider && p.provider_amount) {
-        return sum + Number(p.provider_amount)
-      }
-      return sum + Number(p.amount)
-    }, 0)
+/** All + Completed always; the rest only when there's something in them. */
+const visibleFilters = computed(() => {
+  const counts = summary.value?.counts ?? {}
+  const total = Object.values(counts).reduce((a, b) => a + b, 0)
+  const list: { value: string; label: string; count: number | null }[] = [
+    { value: 'all', label: 'All', count: summary.value ? total : null },
+  ]
+  for (const status of ['COMPLETED', 'PROCESSING', 'PENDING', 'FAILED', 'REFUNDED', 'CANCELLED']) {
+    const n = counts[status] ?? 0
+    if (status === 'COMPLETED' || n > 0 || selectedStatus.value === status) {
+      list.push({ value: status, label: statusMeta(status).label, count: summary.value ? n : null })
+    }
+  }
+  return list
 })
 
-const completedCount = computed(() => payments.value.filter(p => p.status === 'COMPLETED').length)
-const pendingCount = computed(() => payments.value.filter(p => p.status === 'PENDING' || p.status === 'PROCESSING').length)
-
-function formatDate(dateString: string) {
-  const date = new Date(dateString)
-  return date.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
+// ---------------- Rows ----------------
+function isIncoming(p: Payment) {
+  if (p.direction) return p.direction === 'in'
+  return isEarner.value
+}
+function netOf(p: Payment) {
+  return Number(p.provider_amount ?? Number(p.amount) - Number(p.platform_fee ?? 0))
+}
+function paymentTitle(p: Payment) {
+  if (p.milestone_title) return p.milestone_title
+  if (p.time_entry_date) return `Hours on ${formatDay(p.time_entry_date)}`
+  if (p.description) return p.description
+  return 'Contract payment'
+}
+function contractIdOf(p: Payment) {
+  return typeof p.contract === 'string' ? p.contract : p.contract?.id
 }
 
-function formatPaymentMethod(method: string) {
-  const methods: Record<string, string> = {
-    STRIPE: 'Stripe',
-    BANK_TRANSFER: 'Bank Transfer',
-    OTHER: 'Other',
+const groupedPayments = computed(() => {
+  const groups: { label: string; items: Payment[] }[] = []
+  for (const p of payments.value) {
+    const d = new Date(p.completed_at || p.created_at)
+    const label = d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+    const last = groups[groups.length - 1]
+    if (last?.label === label) last.items.push(p)
+    else groups.push({ label, items: [p] })
   }
-  return methods[method] || method
+  return groups
+})
+
+// ---------------- Formatting ----------------
+function money(n: number) {
+  return `$${(Number.isFinite(n) ? n : 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
+function formatDay(s?: string | null) {
+  if (!s) return ''
+  return new Date(s.length === 10 ? `${s}T00:00:00` : s).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+function formatDateTime(s?: string | null) {
+  if (!s) return '—'
+  return new Date(s).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+}
+function formatMethod(method: string) {
+  return ({ STRIPE: 'Card via Stripe', BANK_TRANSFER: 'Bank transfer', OTHER: 'Other' } as Record<string, string>)[method] ?? method
+}
+function shortRef(p: Payment) {
+  return `#${p.id.slice(0, 8).toUpperCase()}`
+}
+async function copyRef(p: Payment) {
+  try {
+    await navigator.clipboard.writeText(p.id)
+    toast.success('Reference copied')
+  } catch {
+    toast.error('Could not copy')
+  }
+}
+
+// ---------------- Data ----------------
+const totalPages = computed(() => Math.max(1, Math.ceil(totalCount.value / pageSize.value)))
 
 async function fetchPayments() {
   loading.value = true
   try {
     const params: Record<string, string | number> = { page: currentPage.value, page_size: pageSize.value }
     if (selectedStatus.value !== 'all') params.status = selectedStatus.value
-    const response = await paymentsService.list(params)
-    payments.value = response.data.results || []
-    totalCount.value = response.data.count ?? 0
-  } catch (err) {
-    console.error('Failed to fetch payments:', err)
+    const { data } = await paymentsService.list(params)
+    payments.value = data.results || []
+    totalCount.value = data.count ?? 0
+  } catch {
     payments.value = []
     totalCount.value = 0
   } finally {
@@ -250,27 +386,51 @@ async function fetchPayments() {
   }
 }
 
+async function fetchSummary() {
+  summaryLoading.value = true
+  try {
+    summary.value = (await paymentsService.summary()).data
+  } catch {
+    summary.value = null
+  } finally {
+    summaryLoading.value = false
+  }
+}
+
+async function openStripeDashboard() {
+  stripeLoading.value = true
+  try {
+    const { data } = await paymentsService.loginStripeConnect()
+    if (data.login_url) window.open(data.login_url, '_blank', 'noopener')
+    else toast.error(data.message ?? 'Set up payouts from your profile first.')
+  } catch (err: any) {
+    toast.error(err.response?.data?.error ?? 'Set up payouts from your profile first.')
+  } finally {
+    stripeLoading.value = false
+  }
+}
+
 watch(selectedStatus, () => {
   currentPage.value = 1
-  fetchPayments()
+  expandedId.value = null
+  void fetchPayments()
 })
-
-watch(currentPage, () => {
-  fetchPayments()
-}, { immediate: false })
 
 function onGoToPage(page: number) {
   if (page < 1 || page > totalPages.value) return
   currentPage.value = page
+  expandedId.value = null
+  void fetchPayments()
 }
 
 function onPageSizeChange(size: number) {
   pageSize.value = size
   currentPage.value = 1
-  fetchPayments()
+  void fetchPayments()
 }
 
-onMounted(async () => {
-  await fetchPayments()
+onMounted(() => {
+  void fetchSummary()
+  void fetchPayments()
 })
 </script>

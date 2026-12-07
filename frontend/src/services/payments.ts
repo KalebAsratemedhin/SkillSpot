@@ -23,6 +23,28 @@ export interface Payment {
   provider_amount?: number | string
   description?: string
   created_at: string
+  completed_at?: string | null
+  currency?: string
+  contract_title?: string
+  milestone_title?: string | null
+  time_entry_date?: string | null
+  /** 'out' = you paid it; 'in' = you received it. */
+  direction?: 'in' | 'out'
+  counterpart?: { id: string; name: string; avatar: string | null } | null
+  stripe_charge_id?: string
+}
+
+export interface PaymentSummary {
+  currency: string
+  paid: string
+  received: string
+  fees: string
+  pending_out: string
+  pending_in: string
+  this_month_paid: string
+  this_month_received: string
+  counts: Record<string, number>
+  monthly: { month: string; paid: string; received: string }[]
 }
 
 export interface PaymentIntent {
@@ -74,6 +96,9 @@ export const paymentsService = {
   },
   confirmPayment(paymentId: string, data: { payment_intent_id: string }): Promise<AxiosResponse<Payment>> {
     return api.post(`/payments/${paymentId}/confirm/`, data)
+  },
+  summary(): Promise<AxiosResponse<PaymentSummary>> {
+    return api.get('/payments/summary/')
   },
   getHistory(): Promise<AxiosResponse<Payment[]>> {
     return api.get('/payments/history/')

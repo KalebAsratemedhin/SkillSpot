@@ -55,7 +55,7 @@
               </MagneticButton>
               <MagneticButton>
                 <router-link
-                  to="/browse"
+                  to="/jobs?tab=providers"
                   class="inline-flex h-14 items-center rounded-full border border-white/15 bg-white/5 px-9 text-base font-semibold text-white backdrop-blur-md transition-colors hover:bg-white/10"
                 >
                   Browse pros

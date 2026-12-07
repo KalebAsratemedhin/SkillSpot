@@ -12,6 +12,8 @@ export function createMapPinIcon(Lns: typeof L = L): L.DivIcon {
   })
 }
 
+export const MAP_MAX_ZOOM = 19
+
 export const DEFAULT_MAP_CENTER = { lat: 9.03, lng: 38.74 } as const
 
 /**
@@ -36,7 +38,9 @@ export const MAP_ATTRIBUTION = OSM_DE_ATTRIBUTION
 export function addBasemapTiles(map: L.Map, Lns: typeof L = L): L.TileLayer {
   const layer = Lns.tileLayer(OSM_DE_TILE_URL, {
     attribution: OSM_DE_ATTRIBUTION,
-    maxZoom: 19,
+    // osm.de renders up to z18; past that, upscale z18 tiles instead of showing gray squares.
+    maxNativeZoom: 18,
+    maxZoom: MAP_MAX_ZOOM,
   })
   layer.addTo(map)
   return layer

@@ -30,6 +30,15 @@ export interface JobLocationCoords {
   longitude: number | string
 }
 
+export interface JobActivitySummary {
+  proposals: number
+  invites: number
+  /** Providers in interview: accepted proposals + accepted invites. */
+  interviews: number
+  /** Signed (active or completed) contracts. */
+  hires: number
+}
+
 export interface Job {
   id: string
   title: string
@@ -59,6 +68,8 @@ export interface Job {
   required_skills?: { id: string; name: string; category?: string }[]
   applications_count?: number
   accepted_applications_count?: number
+  /** Job detail only: hiring activity counts. */
+  activity_summary?: JobActivitySummary | null
   /** @deprecated Prefer nested `location` — kept for older API responses. */
   latitude?: number | null
   longitude?: number | null
@@ -165,9 +176,11 @@ export interface JobInvitation {
   client?: string
   client_name?: string
   client_email?: string
+  client_avatar?: string | null
   provider: string
   provider_name?: string
   provider_email?: string
+  provider_avatar?: string | null
   message: string
   status: string
   created_at?: string
@@ -183,6 +196,8 @@ export interface JobInvitation {
     budget_max?: number | null
     payment_schedule?: 'HOURLY' | 'FIXED' | string
     required_skills?: { id: string; name: string }[]
+    status?: string
+    address?: string
   } | null
 }
 
