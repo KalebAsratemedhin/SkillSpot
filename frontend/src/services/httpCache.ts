@@ -147,6 +147,7 @@ const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('
 type CacheMessage = { type: 'invalidate'; groups: CacheGroup[] | 'all' }
 
 function dropLocal(groups: CacheGroup[] | 'all') {
+  if (import.meta.env.DEV) console.log(`%c[cache] DROP%c ${groups === 'all' ? 'everything' : groups.join(', ') || '(nothing)'}`, 'color:#9333ea;font-weight:bold', 'color:inherit')
   if (groups === 'all') {
     storage.data.clear()
     return
@@ -220,6 +221,30 @@ export function withHttpCache(instance: AxiosInstance, baseURL: string): AxiosCa
     }
     return config
   })
+
+  // Dev only: one console line per API call showing whether the cache answered it.
+  if (import.meta.env.DEV) {
+    api.interceptors.response.use(
+      (response) => {
+        const method = (response.config.method ?? 'get').toUpperCase()
+        const key = (response as CacheAxiosResponse).id
+        const tag = response.config.cache === false
+          ? ['SKIP', 'color:#94a3b8']
+          : (response as CacheAxiosResponse).cached
+            ? ['HIT ', 'color:#16a34a;font-weight:bold']
+            : method === 'GET'
+              ? ['MISS', 'color:#d97706;font-weight:bold']
+              : ['SEND', 'color:#2563eb']
+        console.log(`%c[cache] ${tag[0]}%c ${method} ${key ?? apiPath(response.config.url)}`, tag[1], 'color:inherit')
+        return response
+      },
+      (error) => {
+        const cfg = error?.config
+        if (cfg) console.log(`%c[cache] ERR %c ${(cfg.method ?? 'get').toUpperCase()} ${apiPath(cfg.url)}`, 'color:#dc2626;font-weight:bold', 'color:inherit')
+        return Promise.reject(error)
+      },
+    )
+  }
 
   // A successful write makes related reads stale.
   api.interceptors.response.use((response) => {
