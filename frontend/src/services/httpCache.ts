@@ -208,6 +208,10 @@ export function withHttpCache(instance: AxiosInstance, baseURL: string): AxiosCa
     generateKey,
     ttl: ttlFor,
     interpretHeader: false, // the API sends no cache headers; our TTL table decides
+    // Don't add Cache-Control/Pragma/Expires to requests: they aren't CORS-safelisted, so
+    // cross-origin calls (e.g. Vercel -> Render) fail the preflight. Our cache is in memory,
+    // so the browser's HTTP cache doesn't need to be told anything.
+    cacheTakeover: false,
     methods: ['get'],
     cachePredicate: { statusCheck: (status) => status >= 200 && status < 300 },
     // Offline / server unreachable: show the last good copy instead of an error page.
