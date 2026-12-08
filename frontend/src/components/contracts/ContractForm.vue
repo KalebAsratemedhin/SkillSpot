@@ -3,12 +3,8 @@
     <!-- Provider -->
     <section>
       <h3 :class="sectionTitleClass">Service provider</h3>
-      <div v-if="providerLoading" class="flex items-center gap-3 rounded-xl border border-slate-200 p-3 animate-pulse">
-        <div class="size-12 rounded-full bg-slate-200" />
-        <div class="flex-1 space-y-2">
-          <div class="h-3.5 w-1/2 rounded bg-slate-200" />
-          <div class="h-3 w-1/3 rounded bg-slate-100" />
-        </div>
+      <div v-if="providerLoading" class="rounded-xl border border-slate-200">
+        <SkeletonList :rows="1" avatar-class="size-12" row-class="p-3" />
       </div>
       <div v-else-if="provider" class="flex items-center gap-3 rounded-xl border border-slate-200 p-3">
         <UserAvatar
@@ -29,6 +25,7 @@
               {{ provider.full_name || 'Provider' }}
             </router-link>
             <span v-if="provider.is_verified" class="material-symbols-outlined icon-fill text-amber text-base">verified</span>
+            <ProviderBadge :badge="provider.badge" />
           </div>
           <p class="text-xs text-slate-500 truncate">
             {{ providerMeta }}
@@ -70,15 +67,19 @@
         </p>
       </div>
       <template v-else>
-        <select
-          v-model="selectedJobId"
-          :class="[fieldClass, 'h-11 pr-8']"
+        <Select
+          :model-value="selectedJobId || NO_JOB"
           :disabled="myJobsLoading"
-          @change="onJobPicked"
+          @update:model-value="onJobPicked"
         >
-          <option value="">{{ myJobsLoading ? 'Loading your jobs…' : 'No job — standalone contract' }}</option>
-          <option v-for="j in myJobs" :key="j.id" :value="j.id">{{ j.title }}</option>
-        </select>
+          <SelectTrigger class="h-11" aria-label="Linked job">
+            <SelectValue :placeholder="myJobsLoading ? 'Loading your jobs…' : 'Choose a job'" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem :value="NO_JOB">No job — standalone contract</SelectItem>
+            <SelectItem v-for="j in myJobs" :key="j.id" :value="j.id">{{ j.title }}</SelectItem>
+          </SelectContent>
+        </Select>
         <p class="mt-1.5 text-xs text-slate-500">
           Linking a job fills in the details and keeps the contract within its budget.
         </p>
@@ -147,14 +148,14 @@
             placeholder="0"
           />
         </FormField>
-        <FormField :error="errors.total_amount">
-          <Label :class="labelClass">{{ form.payment_schedule === 'HOURLY' ? 'Total cap ($)' : 'Total amount ($)' }}</Label>
+        <FormField v-if="form.payment_schedule === 'FIXED'" :error="errors.total_amount">
+          <Label :class="labelClass">Total amount ($)</Label>
           <input
             v-model="form.total_amount"
             type="number"
             step="0.01"
             min="0"
-            :max="form.payment_schedule === 'FIXED' ? (budgetCeiling ?? undefined) : undefined"
+            :max="budgetCeiling ?? undefined"
             :class="[fieldClass, 'h-11']"
             placeholder="0"
           />
@@ -168,11 +169,11 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <FormField :error="errors.start_date">
           <Label :class="labelClass">Start date</Label>
-          <input v-model="form.start_date" type="date" :class="[fieldClass, 'h-11']" />
+          <DatePicker v-model="form.start_date" class="h-11" :clearable="false" :error="errors.start_date" placeholder="Choose start date" />
         </FormField>
         <FormField :error="errors.end_date">
           <Label :class="labelClass">End date <span class="font-normal text-slate-400">(optional)</span></Label>
-          <input v-model="form.end_date" type="date" :min="form.start_date || undefined" :class="[fieldClass, 'h-11']" />
+          <DatePicker v-model="form.end_date" class="h-11" :min="form.start_date" :error="errors.end_date" placeholder="No end date" />
         </FormField>
       </div>
     </section>
@@ -186,6 +187,8 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import ProviderBadge from '@/components/ProviderBadge.vue'
+import SkeletonList from '@/components/skeleton/SkeletonList.vue'
 import { toast } from 'vue-sonner'
 import { formatMoney } from '@/lib/utils'
 import { jobsService, type Job, type JobApplication } from '@/services/jobs'
@@ -194,6 +197,8 @@ import { profilesService, type PublicProvider } from '@/services/profiles'
 import UserAvatar from '@/components/UserAvatar.vue'
 import AutocompleteInput, { type Suggestion } from '@/components/AutocompleteInput.vue'
 import Button from '@/components/ui/Button.vue'
+import DatePicker from '@/components/ui/DatePicker.vue'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import Label from '@/components/ui/Label.vue'
 import FormField from '@/components/ui/FormField.vue'
 
@@ -337,7 +342,11 @@ async function loadJob(id: string) {
   }
 }
 
-function onJobPicked() {
+/** Radix Select items can't use '' as a value, so "no job" gets a stand-in. */
+const NO_JOB = '__none__'
+
+function onJobPicked(value: string) {
+  selectedJobId.value = value === NO_JOB ? '' : value
   if (!selectedJobId.value) {
     job.value = null
     return
@@ -406,7 +415,6 @@ function applyApplicationDefaults(app: JobApplication) {
   if (isHourlyJob.value) {
     form.payment_schedule = 'HOURLY'
     form.hourly_rate = String(rate)
-    if (!form.total_amount && budgetCeiling.value != null) form.total_amount = String(budgetCeiling.value)
   } else {
     form.payment_schedule = 'FIXED'
     form.hourly_rate = ''
@@ -433,9 +441,11 @@ async function handleSubmit() {
     else if (budgetCeiling.value != null && hourlyRate > budgetCeiling.value)
       errors.hourly_rate = `Cannot exceed the job budget of ${formatMoney(budgetCeiling.value)}/hr.`
   }
-  if (Number.isNaN(amount) || amount < 0) errors.total_amount = 'Enter a valid amount.'
-  else if (schedule === 'FIXED' && budgetCeiling.value != null && amount > budgetCeiling.value)
-    errors.total_amount = `Cannot exceed the job budget of ${formatMoney(budgetCeiling.value)}.`
+  if (schedule === 'FIXED') {
+    if (Number.isNaN(amount) || amount < 0) errors.total_amount = 'Enter a valid amount.'
+    else if (budgetCeiling.value != null && amount > budgetCeiling.value)
+      errors.total_amount = `Cannot exceed the job budget of ${formatMoney(budgetCeiling.value)}.`
+  }
   if (Object.values(errors).some(Boolean)) return
 
   const payload: CreateContractPayload = {
@@ -443,12 +453,12 @@ async function handleSubmit() {
     title: form.title.trim(),
     description: form.description.trim() || 'As per job description.',
     terms: form.terms.trim() || 'As per job agreement.',
-    total_amount: amount,
     currency: 'USD',
     payment_schedule: schedule,
     start_date: form.start_date,
   }
   if (schedule === 'HOURLY') payload.hourly_rate = hourlyRate
+  else payload.total_amount = amount
   if (job.value) payload.job = job.value.id
   if (props.applicationId) payload.job_application = props.applicationId
   if (form.end_date) payload.end_date = form.end_date

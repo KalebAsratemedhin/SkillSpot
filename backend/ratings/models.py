@@ -1,5 +1,7 @@
 import uuid
 from django.db import models
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 from django.contrib.auth import get_user_model
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.utils.translation import gettext_lazy as _
@@ -145,13 +147,21 @@ class Rating(models.Model):
         self.full_clean()
         super().save(*args, **kwargs)
         
-        # Update provider profile average rating if rating is for a provider
-        if self.rating_type == self.RatingType.CLIENT_TO_PROVIDER:
-            if hasattr(self.rated_user, 'profile') and hasattr(self.rated_user.profile, 'provider_profile'):
-                provider_profile = self.rated_user.profile.provider_profile
-                rating_stats = Rating.calculate_average_rating(
-                    self.rated_user,
-                    rating_type=self.RatingType.CLIENT_TO_PROVIDER
-                )
-                provider_profile.average_rating = rating_stats['average']
-                provider_profile.save(update_fields=['average_rating'])
+        self._refresh_provider_stats()
+
+    def _refresh_provider_stats(self):
+        """Keep the rated provider's average, review count and badge in step."""
+        if self.rating_type != self.RatingType.CLIENT_TO_PROVIDER:
+            return
+        from profiles.models import ServiceProviderProfile
+
+        provider_profile = ServiceProviderProfile.objects.filter(
+            profile__user_id=self.rated_user_id,
+        ).select_related('profile').first()
+        if provider_profile is not None:
+            provider_profile.refresh_rating_stats()
+
+
+@receiver(post_delete, sender=Rating)
+def _rating_deleted(sender, instance, **kwargs):
+    instance._refresh_provider_stats()

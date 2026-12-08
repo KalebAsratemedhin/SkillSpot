@@ -121,6 +121,7 @@ def complete_payment(
             f'{payment.currency or "USD"} for "{payment.contract.title}".'
         ),
         link=f'/contracts/{payment.contract_id}/',
+        category='PAYMENT',
         actor_id=str(payment.payer_id),
     )
     return payment, True

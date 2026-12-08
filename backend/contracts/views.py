@@ -22,6 +22,46 @@ from .serializers import (
 User = get_user_model()
 
 
+def _name(user):
+    return (user.get_full_name() or '').strip() or user.email
+
+
+def notify_other_party(contract, actor, title, message):
+    """Contract-category notification to whichever party didn't act."""
+    other = contract.provider if actor == contract.client else contract.client
+    if other is None or other == actor:
+        return
+    enqueue_in_app_notification(
+        str(other.id),
+        title,
+        message,
+        link=f'/contracts/{contract.id}/',
+        actor_id=str(actor.id),
+        category='CONTRACT',
+    )
+
+
+MILESTONE_EVENTS = {
+    # status: (title when the provider acts, title when the client acts, verb)
+    'IN_PROGRESS': ('Milestone started', 'Milestone started', 'was started'),
+    'COMPLETED': ('Milestone ready for payment', 'Milestone approved', 'was marked complete'),
+    'CANCELLED': ('Milestone cancelled', 'Milestone cancelled', 'was cancelled'),
+}
+
+
+def notify_milestone_status(milestone, actor):
+    event = MILESTONE_EVENTS.get(milestone.status)
+    if not event:
+        return
+    contract = milestone.contract
+    by_provider = actor == contract.provider
+    title = event[0] if by_provider else event[1]
+    message = f'"{milestone.title}" on "{contract.title}" {event[2]} by {_name(actor)}.'
+    if milestone.status == 'COMPLETED' and by_provider:
+        message += ' Review it and release the payment.'
+    notify_other_party(contract, actor, title, message)
+
+
 class ContractListCreateView(generics.ListCreateAPIView):
     serializer_class = ContractSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -31,7 +71,7 @@ class ContractListCreateView(generics.ListCreateAPIView):
     ordering = ['-created_at']
 
     def get_queryset(self):
-        queryset = Contract.objects.all()
+        queryset = Contract.objects.select_related('client__profile', 'provider__profile__provider_profile', 'job')
         
         # Filter by user role
         if self.request.user.user_type in ['CLIENT', 'BOTH']:
@@ -90,6 +130,7 @@ class ContractListCreateView(generics.ListCreateAPIView):
             'New contract',
             f'You have been added to a contract: {contract.title}',
             link=f'/contracts/{contract.id}/',
+            category='CONTRACT',
             actor_id=str(self.request.user.id),
         )
 
@@ -103,7 +144,7 @@ class ContractDetailView(generics.RetrieveUpdateDestroyAPIView):
         user = self.request.user
         return Contract.objects.filter(
             Q(client=user) | Q(provider=user)
-        )
+        ).select_related('client__profile', 'provider__profile__provider_profile', 'job')
 
     def get_serializer_class(self):
         if self.request.method in ['PUT', 'PATCH']:
@@ -147,6 +188,7 @@ class ContractDetailView(generics.RetrieveUpdateDestroyAPIView):
                 f'Contract {label}',
                 f'Contract "{contract.title}" has been {label}.',
                 link=f'/contracts/{contract.id}/',
+                category='CONTRACT',
                 actor_id=str(self.request.user.id),
             )
 
@@ -191,6 +233,7 @@ class ContractSignView(generics.GenericAPIView):
                 f'{request.user.email} signed the contract "{contract.title}".'
                 + (' Contract is now active.' if contract.is_fully_signed() else ' Sign to activate.'),
                 link=f'/contracts/{contract.id}/',
+                category='CONTRACT',
                 actor_id=str(request.user.id),
             )
             if contract.is_fully_signed():
@@ -199,6 +242,7 @@ class ContractSignView(generics.GenericAPIView):
                     'Contract active',
                     f'Contract "{contract.title}" is now active.',
                     link=f'/contracts/{contract.id}/',
+                    category='CONTRACT',
                 )
             return Response(
                 ContractSignatureSerializer(signature).data,
@@ -240,7 +284,12 @@ class ContractMilestoneListCreateView(generics.ListCreateAPIView):
         assert_fixed_schedule(contract)
         assert_client_owns_structure(self.request.user, contract)
         assert_structure_editable(contract)
-        serializer.save(contract=contract)
+        milestone = serializer.save(contract=contract)
+        if contract.status == Contract.ContractStatus.ACTIVE:
+            notify_other_party(
+                contract, self.request.user, 'New milestone',
+                f'"{milestone.title}" was added to "{contract.title}".',
+            )
 
 
 class ContractMilestoneDetailView(generics.RetrieveUpdateDestroyAPIView):
@@ -287,12 +336,14 @@ class ContractMilestoneDetailView(generics.RetrieveUpdateDestroyAPIView):
                 milestone.status = ContractMilestone.MilestoneStatus.COMPLETED
                 milestone.completed_at = timezone.now()
                 milestone.save(update_fields=['status', 'completed_at', 'updated_at'])
+                notify_milestone_status(milestone, request.user)
                 self._maybe_complete_contract(contract)
                 return Response(ContractMilestoneSerializer(milestone).data)
             return response
 
         # Status-only (either party): IN_PROGRESS / COMPLETED / CANCELLED
         if new_status:
+            changed = milestone.status != new_status
             milestone.status = new_status
             update_fields = ['status', 'updated_at']
             if new_status == ContractMilestone.MilestoneStatus.COMPLETED:
@@ -302,6 +353,8 @@ class ContractMilestoneDetailView(generics.RetrieveUpdateDestroyAPIView):
                 self._maybe_complete_contract(contract)
             else:
                 milestone.save(update_fields=update_fields)
+            if changed:
+                notify_milestone_status(milestone, request.user)
             return Response(ContractMilestoneSerializer(milestone).data)
 
         return Response(
@@ -405,7 +458,12 @@ class TimeEntryListCreateView(generics.ListCreateAPIView):
 
     def perform_create(self, serializer):
         contract = self._get_contract()
-        serializer.save(contract=contract, provider=self.request.user)
+        entry = serializer.save(contract=contract, provider=self.request.user)
+        hours = entry.hours.normalize()
+        notify_other_party(
+            contract, self.request.user, 'Hours logged',
+            f'{_name(self.request.user)} logged {hours:f}h on "{contract.title}". Review and approve them.',
+        )
 
     def _get_contract(self):
         try:
@@ -449,6 +507,11 @@ class TimeEntryDetailView(generics.RetrieveUpdateAPIView):
                 entry.approved_by = request.user
                 entry.approved_at = timezone.now()
                 entry.save(update_fields=['status', 'approved_by', 'approved_at', 'updated_at'])
+                verb = 'approved' if new_status == TimeEntry.TimeEntryStatus.APPROVED else 'rejected'
+                notify_other_party(
+                    contract, request.user, f'Hours {verb}',
+                    f'{entry.hours.normalize():f}h logged on {entry.date} for "{contract.title}" were {verb}.',
+                )
                 return Response(TimeEntrySerializer(entry).data)
         # Provider can only edit date/hours/description when PENDING_APPROVAL
         if request.user == contract.provider:

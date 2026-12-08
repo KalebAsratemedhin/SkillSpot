@@ -22,14 +22,31 @@
           </span>
         </router-link>
         <div class="relative group">
-          <button type="button" class="text-sm font-semibold hover:text-amber transition-colors flex items-center gap-1">
+          <button
+            type="button"
+            class="relative text-sm font-semibold hover:text-amber transition-colors flex items-center gap-1"
+            :class="sectionActive('/contracts') || sectionActive('/payments') ? 'text-amber' : ''"
+            :aria-label="hasSectionUpdates ? 'Contracts & Payments, new updates' : undefined"
+          >
             Contracts & Payments
             <span class="material-symbols-outlined text-base">expand_more</span>
+            <span v-if="hasSectionUpdates" class="absolute -top-1 -right-2 size-2 rounded-full bg-amber ring-2 ring-midnight" />
           </button>
-          <div class="absolute left-0 top-full pt-1 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-50">
+          <div class="absolute left-0 top-full pt-1 opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all z-50">
             <div class="rounded-lg border border-white/10 bg-midnight/95 backdrop-blur-md shadow-xl py-1 min-w-[180px]">
-              <router-link to="/contracts" class="block px-4 py-2 text-sm font-medium hover:bg-white/10 hover:text-amber transition-colors">Contracts</router-link>
-              <router-link to="/payments" class="block px-4 py-2 text-sm font-medium hover:bg-white/10 hover:text-amber transition-colors">Payments</router-link>
+              <router-link
+                v-for="s in SECTIONS"
+                :key="s.key"
+                :to="s.to"
+                class="flex items-center justify-between gap-3 px-4 py-2 text-sm font-medium hover:bg-white/10 hover:text-amber transition-colors"
+                :class="sectionActive(s.to) ? 'text-amber' : ''"
+              >
+                {{ s.label }}
+                <span v-if="notificationsStore.sections[s.key] > 0" class="flex items-center gap-1.5 text-[11px] font-semibold text-amber">
+                  {{ notificationsStore.sections[s.key] > 9 ? '9+' : notificationsStore.sections[s.key] }} new
+                  <span class="size-2 rounded-full bg-amber" />
+                </span>
+              </router-link>
             </div>
           </div>
         </div>
@@ -129,6 +146,17 @@ const notificationsStore = useNotificationsStore()
 const profilesStore = useProfilesStore()
 const router = useRouter()
 const route = useRoute()
+
+const SECTIONS = [
+  { key: 'contracts', label: 'Contracts', to: '/contracts' },
+  { key: 'payments', label: 'Payments', to: '/payments' },
+] as const
+const hasSectionUpdates = computed(
+  () => notificationsStore.sections.contracts > 0 || notificationsStore.sections.payments > 0,
+)
+function sectionActive(prefix: string) {
+  return route.path === prefix || route.path.startsWith(`${prefix}/`)
+}
 
 function navLinkClass(prefix: string) {
   const active = route.path === prefix || route.path.startsWith(`${prefix}/`)

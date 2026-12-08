@@ -1,3 +1,4 @@
+import type { ProviderBadgeCode } from './profiles'
 import api from './api'
 import { AxiosResponse } from 'axios'
 
@@ -157,6 +158,7 @@ export interface JobApplication {
     location: string
     hourly_rate: string | null
     is_verified: boolean
+    badge?: ProviderBadgeCode | null
     rating: { average: number | null; count: number }
   } | null
   message?: string
@@ -181,6 +183,7 @@ export interface JobInvitation {
   provider_name?: string
   provider_email?: string
   provider_avatar?: string | null
+  provider_badge?: ProviderBadgeCode | null
   message: string
   status: string
   created_at?: string

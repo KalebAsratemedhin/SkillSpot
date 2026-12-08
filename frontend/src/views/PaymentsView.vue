@@ -23,7 +23,7 @@
         <div class="p-6 md:p-7">
           <p class="text-sm text-slate-500">{{ isEarner ? 'Total earned' : 'Total paid' }}</p>
           <p class="mt-1 text-4xl font-bold tracking-tight tabular-nums text-midnight">
-            <span v-if="summaryLoading && !summary" class="inline-block h-10 w-40 animate-pulse rounded-lg bg-slate-100" />
+            <Skeleton v-if="summaryLoading && !summary" class="inline-block h-10 w-40 rounded-lg" />
             <template v-else>{{ money(headline) }}</template>
           </p>
           <p class="mt-1.5 text-sm text-slate-500">
@@ -102,7 +102,7 @@
           </div>
         </header>
 
-        <div v-if="loading && !payments.length" class="px-6"><SectionLoader :lines="6" /></div>
+        <SkeletonList v-if="loading && !payments.length" :rows="6" avatar="square" trailing />
 
         <div v-else-if="!payments.length" class="px-5 py-16 text-center">
           <span class="material-symbols-outlined text-3xl text-slate-300">receipt_long</span>
@@ -135,8 +135,9 @@
                   </span>
                   <span class="min-w-0">
                     <span class="block truncate text-sm font-semibold text-midnight">{{ paymentTitle(p) }}</span>
-                    <span class="block truncate text-xs text-slate-500">
-                      {{ [p.contract_title, p.counterpart?.name ? `${isIncoming(p) ? 'from' : 'to'} ${p.counterpart.name}` : ''].filter(Boolean).join(' · ') }}
+                    <span class="flex min-w-0 items-center gap-1.5 text-xs text-slate-500">
+                      <span class="truncate">{{ [p.contract_title, p.counterpart?.name ? `${isIncoming(p) ? 'from' : 'to'} ${p.counterpart.name}` : ''].filter(Boolean).join(' · ') }}</span>
+                      <ProviderBadge :badge="p.counterpart?.badge" compact />
                     </span>
                   </span>
                   <span class="hidden text-sm text-slate-500 md:block">{{ formatDay(p.completed_at || p.created_at) }}</span>
@@ -235,11 +236,13 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import ProviderBadge from '@/components/ProviderBadge.vue'
 import { toast } from 'vue-sonner'
 import { useAuthStore } from '@/stores/auth'
 import { paymentsService, type Payment, type PaymentSummary } from '@/services/payments'
 import AppLayout from '@/components/AppLayout.vue'
-import SectionLoader from '@/components/SectionLoader.vue'
+import Skeleton from '@/components/skeleton/Skeleton.vue'
+import SkeletonList from '@/components/skeleton/SkeletonList.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
 import Button from '@/components/ui/Button.vue'
 

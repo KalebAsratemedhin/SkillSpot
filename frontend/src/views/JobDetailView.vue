@@ -1,13 +1,7 @@
 <template>
   <AppLayout>
     <div v-if="pageLoading" class="mx-auto w-full max-w-[1200px] px-4 md:px-6 lg:px-10 py-8 space-y-6">
-      <div class="h-4 w-32 rounded bg-slate-200 animate-pulse" />
-      <div class="h-9 w-2/3 rounded bg-slate-200 animate-pulse" />
-      <div class="h-20 rounded-2xl bg-slate-100 animate-pulse" />
-      <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div class="rounded-2xl border border-slate-200 bg-white px-6"><SectionLoader :lines="8" /></div>
-        <div class="hidden lg:block rounded-2xl border border-slate-200 bg-white px-6"><SectionLoader :lines="5" /></div>
-      </div>
+      <SkeletonPage :lines="8" />
     </div>
 
     <div v-else-if="!jobsStore.currentJob" class="mx-auto max-w-md px-4 py-24 text-center">
@@ -62,16 +56,11 @@
 
             <div v-if="isJobOwner" class="flex shrink-0 items-center gap-2">
               <Select v-model="jobStatusValue">
-                <SelectTrigger class="!h-10 !w-auto min-w-[9.5rem] !rounded-lg !border-slate-200 !bg-white !text-sm !text-midnight">
+                <SelectTrigger class="w-40" aria-label="Job status">
                   <SelectValue placeholder="Status" />
                 </SelectTrigger>
-                <SelectContent class="rounded-xl border border-slate-200 bg-white text-slate-900">
-                  <SelectItem
-                    v-for="opt in STATUS_OPTIONS"
-                    :key="opt.value"
-                    :value="opt.value"
-                    class="focus:bg-slate-100 focus:text-slate-900 data-[highlighted]:bg-slate-100 data-[highlighted]:text-slate-900"
-                  >
+                <SelectContent>
+                  <SelectItem v-for="opt in STATUS_OPTIONS" :key="opt.value" :value="opt.value">
                     {{ opt.label }}
                   </SelectItem>
                 </SelectContent>
@@ -566,10 +555,10 @@
                   />
                 </label>
                 <Select :model-value="inviteOrdering" @update:model-value="onInviteOrderingChange">
-                  <SelectTrigger class="!h-10 !w-full sm:!w-44 !rounded-lg !border-slate-200 !bg-white !text-sm !text-midnight">
+                  <SelectTrigger class="w-full sm:w-44" aria-label="Sort providers">
                     <SelectValue placeholder="Top rated" />
                   </SelectTrigger>
-                  <SelectContent class="rounded-xl border border-slate-200 bg-white text-slate-900">
+                  <SelectContent>
                     <SelectItem value="-rating">Top rated</SelectItem>
                     <SelectItem value="hourly_rate">Rate: low to high</SelectItem>
                     <SelectItem value="-hourly_rate">Rate: high to low</SelectItem>
@@ -594,9 +583,13 @@
             <p class="px-4 pt-3 text-xs text-slate-500 md:px-5">
               {{ inviteProvidersLoading ? 'Loading…' : `${inviteProvidersTotal} provider${inviteProvidersTotal === 1 ? '' : 's'}` }}
             </p>
-            <div v-if="inviteProvidersLoading && !inviteProviders.length" class="flex justify-center py-14">
-              <span class="material-symbols-outlined animate-spin text-2xl text-slate-300">progress_activity</span>
-            </div>
+            <SkeletonList
+              v-if="inviteProvidersLoading && !inviteProviders.length"
+              :rows="5"
+              avatar-class="size-11"
+              trailing
+              row-class="px-4 py-4 md:px-5"
+            />
             <div v-else-if="!inviteProviders.length" class="px-5 py-14 text-center text-sm text-slate-500">
               No providers found. Try another search or skill.
             </div>
@@ -616,6 +609,7 @@
                       {{ p.full_name || 'Provider' }}
                     </router-link>
                     <span v-if="p.is_verified" class="material-symbols-outlined icon-fill text-[15px] text-sky-500" title="Verified">verified</span>
+                    <ProviderBadge :badge="p.badge" class="ml-1" />
                   </p>
                   <p class="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
                     <span v-if="p.location">{{ p.location }}</span>
@@ -708,13 +702,15 @@
 </template>
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount, computed, watch } from 'vue'
+import ProviderBadge from '@/components/ProviderBadge.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { onClickOutside } from '@vueuse/core'
 import { useAuthStore } from '@/stores/auth'
 import { useJobsStore } from '@/stores/jobs'
 import { useMessagingStore } from '@/stores/messaging'
 import AppLayout from '@/components/AppLayout.vue'
-import SectionLoader from '@/components/SectionLoader.vue'
+import SkeletonPage from '@/components/skeleton/SkeletonPage.vue'
+import SkeletonList from '@/components/skeleton/SkeletonList.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import LocationMap from '@/components/LocationMap.vue'
 import Button from '@/components/ui/Button.vue'

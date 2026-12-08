@@ -1,10 +1,11 @@
 from datetime import datetime, time
+from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from django.db.models import Count, Prefetch, Q
+from django.db.models import Count, Prefetch, Q, Sum
 from rest_framework import serializers
 
-from contracts.models import Contract
+from contracts.models import Contract, TimeEntry
 from ratings.models import Rating
 from .models import Profile, ServiceProviderProfile, Tag, Experience
 
@@ -129,11 +130,11 @@ class ServiceProviderProfileSerializer(serializers.ModelSerializer):
             'years_of_experience', 'service_radius', 'skills',
             'certifications', 'languages', 'skill_ids', 'certification_ids',
             'language_ids', 'portfolio_visibility', 'total_jobs_completed',
-            'average_rating', 'total_earnings', 'experiences',
+            'average_rating', 'rating_count', 'badge', 'total_earnings', 'experiences',
             'created_at', 'updated_at'
         )
         read_only_fields = (
-            'id', 'total_jobs_completed', 'average_rating',
+            'id', 'total_jobs_completed', 'average_rating', 'rating_count', 'badge',
             'total_earnings', 'created_at', 'updated_at'
         )
 
@@ -222,6 +223,7 @@ class PublicProviderListSerializer(serializers.Serializer):
     is_verified = serializers.SerializerMethodField()
     rating = serializers.SerializerMethodField()
     member_since = serializers.SerializerMethodField()
+    badge = serializers.SerializerMethodField()
 
     def get_user_id(self, obj):
         return str(obj.profile.user_id)
@@ -251,6 +253,9 @@ class PublicProviderListSerializer(serializers.Serializer):
 
     def get_member_since(self, obj):
         return obj.profile.created_at
+
+    def get_badge(self, obj):
+        return obj.badge or None
 
 
 def _contract_started_at(contract):
@@ -285,6 +290,17 @@ def _work_item_review(contract):
     }
 
 
+def _work_item_amount(contract):
+    """Fixed price: the contract total. Hourly: what has been paid for logged hours."""
+    if contract.payment_schedule == Contract.PaymentSchedule.HOURLY:
+        hours = contract.time_entries.filter(
+            status=TimeEntry.TimeEntryStatus.PAID
+        ).aggregate(total=Sum('hours'))['total']
+        paid = (hours or Decimal('0')) * (contract.hourly_rate or Decimal('0'))
+        return str(paid.quantize(Decimal('0.01')))
+    return str(contract.total_amount)
+
+
 def _serialize_work_item(contract, *, closed=False):
     job = contract.job
     job_title = (job.title if job and job.title else None) or contract.title
@@ -295,7 +311,7 @@ def _serialize_work_item(contract, *, closed=False):
         'status': contract.status,
         'started_at': _contract_started_at(contract),
         'completed_at': contract.completed_at if closed else None,
-        'amount': str(contract.total_amount),
+        'amount': _work_item_amount(contract),
         'currency': (contract.currency or PLATFORM_CURRENCY).upper(),
         'review': _work_item_review(contract) if closed else None,
     }

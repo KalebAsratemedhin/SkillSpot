@@ -6,7 +6,7 @@
   >
     <span class="absolute right-2 flex h-3.5 w-3.5 items-center justify-center">
       <SelectItemIndicator>
-        <span class="material-symbols-outlined text-midnight text-sm">check</span>
+        <span class="material-symbols-outlined text-[16px] text-amber-dark">check</span>
       </SelectItemIndicator>
     </span>
     <SelectItemText>
@@ -28,6 +28,6 @@ const restAttrs = computed(() => {
   const { class: _c, ...rest } = attrs as Record<string, unknown>
   return rest
 })
-const baseClass = 'relative flex w-full cursor-default select-none items-center rounded-lg py-2 pl-3 pr-8 text-sm outline-none text-slate-700 focus:bg-slate-100 focus:text-midnight data-[highlighted]:bg-slate-100 data-[highlighted]:text-midnight data-[state=checked]:font-semibold data-[state=checked]:text-midnight data-[disabled]:pointer-events-none data-[disabled]:opacity-50'
+const baseClass = 'relative flex w-full cursor-pointer select-none items-center rounded-lg py-2 pl-3 pr-8 text-sm outline-none text-slate-700 data-[highlighted]:bg-slate-100 data-[highlighted]:text-midnight data-[state=checked]:font-semibold data-[state=checked]:text-midnight data-[disabled]:pointer-events-none data-[disabled]:opacity-50'
 const resolvedClass = computed(() => cn(baseClass, (attrs.class ?? '') as ClassValue))
 </script>

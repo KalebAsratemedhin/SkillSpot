@@ -2,7 +2,7 @@ from rest_framework import generics, permissions
 from rest_framework.response import Response
 from rest_framework import status
 from django.utils import timezone
-from .models import Notification
+from .models import Notification, SectionSeen
 from .serializers import NotificationSerializer, NotificationMarkReadSerializer
 
 
@@ -70,8 +70,29 @@ class NotificationMarkAllReadView(generics.GenericAPIView):
         )
 
 
+class SectionCountsView(generics.GenericAPIView):
+    """GET: new-activity counts for the header section dots."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        from .realtime import section_counts
+        return Response(section_counts(request.user.id))
 
 
+class SectionSeenView(generics.GenericAPIView):
+    """POST: the user opened a section; clear its dot (on every tab)."""
+    permission_classes = [permissions.IsAuthenticated]
 
-
-
+    def post(self, request, section):
+        if section not in SectionSeen.Section.values:
+            return Response({'error': 'Unknown section.'}, status=status.HTTP_404_NOT_FOUND)
+        SectionSeen.objects.update_or_create(
+            user=request.user, section=section, defaults={'seen_at': timezone.now()},
+        )
+        from .realtime import broadcast_sections
+        try:
+            counts = broadcast_sections(request.user.id)
+        except Exception:  # channel layer down: still answer with fresh counts
+            from .realtime import section_counts
+            counts = section_counts(request.user.id)
+        return Response(counts)

@@ -10,16 +10,7 @@
       </router-link>
 
       <!-- Loading -->
-      <div v-if="loading && !contract" class="space-y-6 animate-pulse">
-        <div class="rounded-2xl border border-slate-200 bg-white p-8 space-y-4">
-          <div class="h-4 w-40 rounded bg-slate-200" />
-          <div class="h-8 w-2/3 rounded-lg bg-slate-200" />
-          <div class="h-4 w-1/3 rounded bg-slate-100" />
-        </div>
-        <div class="rounded-2xl border border-slate-200 bg-white px-6">
-          <SectionLoader :lines="6" />
-        </div>
-      </div>
+      <SkeletonPage v-if="loading && !contract" />
 
       <!-- Not found -->
       <div v-else-if="!contract" class="rounded-2xl border border-dashed border-slate-300 bg-white py-16 text-center">
@@ -67,6 +58,7 @@
                       class="text-sm font-semibold text-midnight hover:underline underline-offset-2"
                     >{{ party.name }}</router-link>
                     <p v-else class="text-sm font-semibold text-midnight">{{ party.name }}</p>
+                    <ProviderBadge v-if="party.badge" :badge="party.badge" class="mt-1" />
                   </div>
                 </div>
               </div>
@@ -80,7 +72,7 @@
                 :disabled="signLoading"
                 @click="handleSign"
               >
-                <span class="material-symbols-outlined text-[18px]">{{ signLoading ? 'progress_activity' : 'draw' }}</span>
+                <span class="material-symbols-outlined text-[18px]" :class="signLoading ? 'animate-spin' : ''">{{ signLoading ? 'progress_activity' : 'draw' }}</span>
                 Sign contract
               </Button>
               <Button
@@ -106,7 +98,7 @@
                 :disabled="contactLoading"
                 @click="openConversation"
               >
-                <span class="material-symbols-outlined text-[18px]">{{ contactLoading ? 'progress_activity' : 'chat' }}</span>
+                <span class="material-symbols-outlined text-[18px]" :class="contactLoading ? 'animate-spin' : ''">{{ contactLoading ? 'progress_activity' : 'chat' }}</span>
                 Message {{ isClient ? 'provider' : 'client' }}
               </Button>
               <div v-if="canEndContract || canDelete" ref="moreMenuRef" class="relative">
@@ -435,15 +427,21 @@
           <aside class="space-y-6 lg:sticky lg:top-24">
             <!-- Summary -->
             <section class="rounded-2xl border border-slate-200 bg-white p-5 md:p-6">
-              <p class="text-xs font-medium text-slate-500">{{ isHourly ? 'Total cap' : 'Contract value' }}</p>
-              <p class="mt-1 text-3xl font-bold text-midnight">{{ formatMoney(contract.total_amount) }}</p>
-              <div class="mt-4 h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                <div class="h-full rounded-full bg-emerald-500 transition-all" :style="{ width: `${paidPercent}%` }" />
-              </div>
-              <div class="mt-2 flex justify-between text-xs">
-                <span class="text-slate-600"><span class="font-semibold text-midnight">{{ formatMoney(paidTotal) }}</span> paid</span>
-                <span class="text-slate-500">{{ formatMoney(Math.max(0, Number(contract.total_amount) - paidTotal)) }} left</span>
-              </div>
+              <template v-if="isHourly">
+                <p class="text-xs font-medium text-slate-500">Paid so far</p>
+                <p class="mt-1 text-3xl font-bold text-midnight">{{ formatMoney(paidTotal) }}</p>
+              </template>
+              <template v-else>
+                <p class="text-xs font-medium text-slate-500">Contract value</p>
+                <p class="mt-1 text-3xl font-bold text-midnight">{{ formatMoney(contract.total_amount) }}</p>
+                <div class="mt-4 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div class="h-full rounded-full bg-emerald-500 transition-all" :style="{ width: `${paidPercent}%` }" />
+                </div>
+                <div class="mt-2 flex justify-between text-xs">
+                  <span class="text-slate-600"><span class="font-semibold text-midnight">{{ formatMoney(paidTotal) }}</span> paid</span>
+                  <span class="text-slate-500">{{ formatMoney(Math.max(0, Number(contract.total_amount) - paidTotal)) }} left</span>
+                </div>
+              </template>
               <dl class="mt-5 space-y-2.5 border-t border-slate-100 pt-4 text-sm">
                 <div v-if="isHourly && contract.hourly_rate" class="flex justify-between gap-3">
                   <dt class="text-slate-500">Hourly rate</dt>
@@ -548,13 +546,48 @@
             Mark this contract as complete? You'll be asked to leave a review for the provider. This action cannot be undone.
           </DialogDescription>
         </DialogHeader>
+          <!-- Approved work must be paid before closing -->
+          <div v-if="isBlockedByUnpaid" class="rounded-xl border border-amber/30 bg-amber/5 p-4">
+            <p class="flex items-start gap-2 text-sm font-semibold text-midnight">
+              <span class="material-symbols-outlined text-[18px] text-amber-dark">{{ outstanding?.processing ? 'hourglass_top' : 'payments' }}</span>
+              {{ outstanding?.processing ? 'A payment is still processing' : 'Settle approved work first' }}
+            </p>
+            <ul class="mt-3 divide-y divide-amber/15 text-sm">
+              <li v-for="m in outstanding?.milestones" :key="m.id" class="flex items-center justify-between gap-3 py-2">
+                <span class="min-w-0 truncate text-slate-700">{{ m.title }}</span>
+                <span class="shrink-0 font-semibold tabular-nums text-midnight">{{ formatMoney(m.amount) }}</span>
+              </li>
+              <li v-if="outstanding?.time_entries" class="flex items-center justify-between gap-3 py-2">
+                <span class="text-slate-700">{{ Number(outstanding.hours) }} approved hour{{ Number(outstanding.hours) === 1 ? '' : 's' }}</span>
+              </li>
+            </ul>
+            <p class="mt-2 flex items-center justify-between border-t border-amber/20 pt-2 text-sm">
+              <span class="text-slate-500">Owed</span>
+              <span class="font-bold tabular-nums text-midnight">{{ formatMoney(outstanding?.amount ?? 0) }}</span>
+            </p>
+            <p class="mt-3 text-xs leading-relaxed text-slate-500">
+              <template v-if="outstanding?.processing">You can close the contract once the payment clears.</template>
+              <template v-else-if="isClient">Approved milestones and hours must be paid before the contract can close. Work that isn't approved doesn't need to be paid.</template>
+              <template v-else>The client needs to pay for approved milestones and hours before the contract can close.</template>
+            </p>
+          </div>
         <DialogFooter>
           <DialogClose as-child>
             <Button type="button" variant="outline">Cancel</Button>
           </DialogClose>
           <Button
+            v-if="isBlockedByUnpaid && isClient && !outstanding?.processing && dueItems.length"
+            type="button"
+            @click="payOutstandingFrom('close')"
+          >
+            <span class="material-symbols-outlined text-[18px]">lock</span>
+            Pay {{ formatMoney(dueItems[0].item.amount) }}{{ dueItems.length > 1 ? ' first' : '' }}
+          </Button>
+          <Button
+            v-else
             type="button"
             variant="default"
+            :disabled="isBlockedByUnpaid"
             :loading="closeContractLoading"
             @click="confirmCloseContract"
           >
@@ -571,13 +604,48 @@
             Terminate this contract? No further work will be required. This action cannot be undone.
           </DialogDescription>
         </DialogHeader>
+          <!-- Approved work must be paid before closing -->
+          <div v-if="isBlockedByUnpaid" class="rounded-xl border border-amber/30 bg-amber/5 p-4">
+            <p class="flex items-start gap-2 text-sm font-semibold text-midnight">
+              <span class="material-symbols-outlined text-[18px] text-amber-dark">{{ outstanding?.processing ? 'hourglass_top' : 'payments' }}</span>
+              {{ outstanding?.processing ? 'A payment is still processing' : 'Settle approved work first' }}
+            </p>
+            <ul class="mt-3 divide-y divide-amber/15 text-sm">
+              <li v-for="m in outstanding?.milestones" :key="m.id" class="flex items-center justify-between gap-3 py-2">
+                <span class="min-w-0 truncate text-slate-700">{{ m.title }}</span>
+                <span class="shrink-0 font-semibold tabular-nums text-midnight">{{ formatMoney(m.amount) }}</span>
+              </li>
+              <li v-if="outstanding?.time_entries" class="flex items-center justify-between gap-3 py-2">
+                <span class="text-slate-700">{{ Number(outstanding.hours) }} approved hour{{ Number(outstanding.hours) === 1 ? '' : 's' }}</span>
+              </li>
+            </ul>
+            <p class="mt-2 flex items-center justify-between border-t border-amber/20 pt-2 text-sm">
+              <span class="text-slate-500">Owed</span>
+              <span class="font-bold tabular-nums text-midnight">{{ formatMoney(outstanding?.amount ?? 0) }}</span>
+            </p>
+            <p class="mt-3 text-xs leading-relaxed text-slate-500">
+              <template v-if="outstanding?.processing">You can close the contract once the payment clears.</template>
+              <template v-else-if="isClient">Approved milestones and hours must be paid before the contract can close. Work that isn't approved doesn't need to be paid.</template>
+              <template v-else>The client needs to pay for approved milestones and hours before the contract can close.</template>
+            </p>
+          </div>
         <DialogFooter>
           <DialogClose as-child>
             <Button type="button" variant="outline">Cancel</Button>
           </DialogClose>
           <Button
+            v-if="isBlockedByUnpaid && isClient && !outstanding?.processing && dueItems.length"
+            type="button"
+            @click="payOutstandingFrom('end')"
+          >
+            <span class="material-symbols-outlined text-[18px]">lock</span>
+            Pay {{ formatMoney(dueItems[0].item.amount) }}{{ dueItems.length > 1 ? ' first' : '' }}
+          </Button>
+          <Button
+            v-else
             type="button"
             variant="default"
+            :disabled="isBlockedByUnpaid"
             :loading="endContractLoading"
             @click="confirmEndContract"
           >
@@ -586,47 +654,15 @@
         </DialogFooter>
       </DialogContent>
     </Dialog>
-    <Dialog v-model:open="showReviewModal" @update:open="(v: boolean) => !v && resetReviewForm()">
-      <DialogContent class="sm:max-w-[425px]">
-        <DialogHeader>
-          <DialogTitle>{{ reviewModalTitle }}</DialogTitle>
-          <DialogDescription>{{ reviewModalDescription }}</DialogDescription>
-        </DialogHeader>
-        <form class="space-y-4" @submit.prevent="submitReview">
-          <div>
-            <p class="text-slate-500 text-sm mb-2">Rating (1–5 stars)</p>
-            <div class="flex gap-1">
-              <button
-                v-for="i in 5"
-                :key="i"
-                type="button"
-                class="p-2 rounded-lg transition-colors"
-                :class="reviewForm.score >= i ? 'text-amber bg-amber/20' : 'text-slate-500 hover:text-slate-500'"
-                @click="reviewForm.score = i"
-              >
-                <span class="material-symbols-outlined filled text-2xl">star</span>
-              </button>
-            </div>
-          </div>
-          <div>
-            <label class="text-slate-500 text-sm block mb-2">Comment (optional)</label>
-            <textarea
-              v-model="reviewForm.comment"
-              class="w-full rounded-xl border border-slate-200 bg-white text-midnight p-3 min-h-[80px] text-sm focus:ring-2 focus:ring-amber/20"
-              placeholder="Share your experience..."
-            />
-          </div>
-          <DialogFooter>
-            <DialogClose as-child>
-              <Button type="button" variant="outline">Cancel</Button>
-            </DialogClose>
-            <Button type="submit" :loading="reviewSubmitting">
-              Submit review
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <ReviewDialog
+      v-if="contract && reviewTypeRef"
+      v-model:open="showReviewModal"
+      :type="reviewTypeRef"
+      :counterpart-name="reviewCounterpartName"
+      :contract-title="contract.title || contract.job_title || 'Contract'"
+      :submitting="reviewSubmitting"
+      @submit="submitReview"
+    />
     <Dialog v-model:open="showDeleteConfirm">
       <DialogContent class="sm:max-w-[425px]">
         <DialogHeader>
@@ -662,12 +698,7 @@
         <div class="grid gap-4 py-4">
           <div class="grid gap-2">
             <label class="text-sm font-medium text-slate-700">Date</label>
-            <input
-              v-model="newTimeEntry.date"
-              type="date"
-              :min="timeEntryMinDate"
-              class="w-full px-3 py-2 rounded-lg bg-white border border-slate-200 text-midnight"
-            />
+            <DatePicker v-model="newTimeEntry.date" :min="timeEntryMinDate" :clearable="false" />
           </div>
           <div class="grid gap-2">
             <label class="text-sm font-medium text-slate-700">Hours</label>
@@ -734,11 +765,7 @@
           </div>
           <div class="grid gap-2">
             <label class="text-sm font-medium text-slate-700">Due date (optional)</label>
-            <input
-              v-model="milestoneForm.due_date"
-              type="date"
-              class="w-full px-3 py-2 rounded-lg bg-white border border-slate-200 text-midnight"
-            />
+            <DatePicker v-model="milestoneForm.due_date" placeholder="No due date" />
           </div>
           <div class="grid gap-2">
             <label class="text-sm font-medium text-slate-700">Description (optional)</label>
@@ -770,6 +797,7 @@
 
 <script setup lang="ts">
 import { ref, computed, reactive, onMounted, onUnmounted, watch } from 'vue'
+import ProviderBadge from '@/components/ProviderBadge.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { onClickOutside } from '@vueuse/core'
 import { formatMoney } from '@/lib/utils'
@@ -781,7 +809,8 @@ import { jobsService, type Job } from '@/services/jobs'
 import { paymentsService, type Payment } from '@/services/payments'
 import { ratingsService, type Rating, type RatingType } from '@/services/ratings'
 import AppLayout from '@/components/AppLayout.vue'
-import SectionLoader from '@/components/SectionLoader.vue'
+import SkeletonPage from '@/components/skeleton/SkeletonPage.vue'
+import DatePicker from '@/components/ui/DatePicker.vue'
 import Button from '@/components/ui/Button.vue'
 import {
   Dialog,
@@ -794,6 +823,7 @@ import {
 } from '@/components/ui/dialog'
 import { toast } from 'vue-sonner'
 import PayDialog, { type PayItem } from '@/components/contracts/PayDialog.vue'
+import ReviewDialog from '@/components/contracts/ReviewDialog.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -821,7 +851,6 @@ const milestoneStatusLoadingId = ref<string | null>(null)
 const milestoneForm = reactive({ title: '', amount: 0, due_date: '', description: '' })
 const contractRatings = ref<Rating[]>([])
 const showReviewModal = ref(false)
-const reviewForm = reactive({ score: 5, comment: '' })
 const reviewSubmitting = ref(false)
 const reviewTypeRef = ref<RatingType | null>(null)
 const addTimeEntryLoading = ref(false)
@@ -873,10 +902,11 @@ const parties = computed(() => {
   if (!c) return []
   const me = String(authStore.user?.id ?? '')
   return [
-    { role: 'Client', name: c.client_name || c.client_email || 'Client', isMe: String(c.client) === me, link: null as string | null },
+    { role: 'Client', name: c.client_name || c.client_email || 'Client', isMe: String(c.client) === me, link: null as string | null, badge: null },
     {
       role: 'Provider',
       name: c.provider_name || c.provider_email || 'Provider',
+      badge: c.provider_badge ?? null,
       isMe: String(c.provider) === me,
       link: String(c.provider) === me ? null : `/providers/${c.provider}`,
     },
@@ -944,6 +974,19 @@ function paymentLabel(p: Payment) {
   if (msId) return milestones.value.find((m) => m.id === msId)?.title || 'Milestone payment'
   if (p.time_entry_id || p.time_entry) return 'Hours payment'
   return p.description || 'Payment'
+}
+
+// ---------------- Closing needs approved work paid ----------------
+const outstanding = computed(() => contract.value?.outstanding ?? null)
+const isBlockedByUnpaid = computed(
+  () => !!outstanding.value && (outstanding.value.milestones.length > 0 || outstanding.value.time_entries > 0),
+)
+/** From the close/end dialog: pay the first thing owed (the dialog reopens with what's left). */
+function payOutstandingFrom(which: 'close' | 'end') {
+  if (which === 'close') showCloseContractConfirm.value = false
+  else showEndContractConfirm.value = false
+  const first = dueItems.value[0]
+  if (first) openPay(first.item)
 }
 
 // ---------------- Paying ----------------
@@ -1310,14 +1353,13 @@ const showReviewForProvider = computed(() => {
   if (!c || c.status !== 'COMPLETED' || !isProvider.value) return false
   return !hasProviderRatedClient.value
 })
-const reviewModalTitle = computed(() =>
-  showReviewForClient.value ? 'Rate the provider' : 'Rate the client'
-)
-const reviewModalDescription = computed(() =>
-  showReviewForClient.value
-    ? 'How was your experience working with the provider?'
-    : 'How was your experience working with the client?'
-)
+const reviewCounterpartName = computed(() => {
+  const c = contract.value
+  if (!c) return ''
+  return reviewTypeRef.value === 'CLIENT_TO_PROVIDER'
+    ? c.provider_name || c.provider_email || 'Provider'
+    : c.client_name || c.client_email || 'Client'
+})
 
 const isClient = computed(() => {
   const c = contract.value
@@ -1512,36 +1554,27 @@ async function loadContractRatings() {
 }
 
 function openReviewModal() {
-  reviewForm.score = 5
-  reviewForm.comment = ''
   reviewTypeRef.value = showReviewForClient.value ? 'CLIENT_TO_PROVIDER' : 'PROVIDER_TO_CLIENT'
   showReviewModal.value = true
 }
 
-function resetReviewForm() {
-  reviewForm.score = 5
-  reviewForm.comment = ''
-  reviewTypeRef.value = null
-}
-
-async function submitReview() {
+async function submitReview(review: { score: number; comment: string }) {
   const c = contract.value
   const type = reviewTypeRef.value
-  if (!c?.id || !type || reviewForm.score < 1 || reviewForm.score > 5) return
+  if (!c?.id || !type || review.score < 1 || review.score > 5) return
   reviewSubmitting.value = true
   try {
     await ratingsService.create({
       contract_id: c.id,
       rating_type: type,
-      score: reviewForm.score,
-      comment: reviewForm.comment.trim() || undefined,
+      score: review.score,
+      comment: review.comment || undefined,
     })
-    toast.success('Review submitted.')
+    toast.success('Thanks — your review is posted.')
     showReviewModal.value = false
-    resetReviewForm()
     await loadContractRatings()
   } catch (err: any) {
-    const msg = err.response?.data?.detail ?? err.response?.data?.rating_type?.[0] ?? err.response?.data?.score?.[0] ?? 'Failed to submit review'
+    const msg = err.response?.data?.error ?? err.response?.data?.detail ?? 'Failed to submit review'
     toast.error(msg)
   } finally {
     reviewSubmitting.value = false

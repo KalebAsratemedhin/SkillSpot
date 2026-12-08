@@ -46,15 +46,13 @@
         </div>
 
         <div class="flex-1 min-h-0 overflow-y-auto px-2 pb-2">
-          <div v-if="messagingStore.loading && validConversations.length === 0" class="space-y-1 px-1">
-            <div v-for="i in 6" :key="i" class="flex items-center gap-3 px-2 py-3 animate-pulse">
-              <div class="size-11 rounded-full bg-slate-200 shrink-0" />
-              <div class="flex-1 space-y-2">
-                <div class="h-3 w-1/2 rounded bg-slate-200" />
-                <div class="h-3 w-3/4 rounded bg-slate-100" />
-              </div>
-            </div>
-          </div>
+          <SkeletonList
+            v-if="messagingStore.loading && validConversations.length === 0"
+            :rows="6"
+            avatar-class="size-11"
+            :divided="false"
+            row-class="px-3 py-3"
+          />
           <div v-else-if="messagingStore.error" class="text-center py-8 px-4">
             <p class="text-red-500 text-sm">{{ messagingStore.error }}</p>
           </div>
@@ -98,11 +96,12 @@
             </div>
             <div class="flex-1 min-w-0">
               <div class="flex items-baseline justify-between gap-2">
-                <p
-                  class="text-sm text-midnight truncate"
-                  :class="hasUnread(conv) ? 'font-bold' : 'font-semibold'"
-                >
-                  {{ getConversationDisplayName(conv) }}
+                <p class="flex min-w-0 items-center gap-1.5">
+                  <span
+                    class="text-sm text-midnight truncate"
+                    :class="hasUnread(conv) ? 'font-bold' : 'font-semibold'"
+                  >{{ getConversationDisplayName(conv) }}</span>
+                  <ProviderBadge :badge="conv.other_participant?.badge" compact />
                 </p>
                 <span
                   class="shrink-0 text-[11px]"
@@ -160,17 +159,20 @@
               />
             </component>
             <div class="min-w-0 flex-1">
-              <router-link
-                v-if="peerProfileLink"
-                :to="peerProfileLink"
-                class="block text-sm font-semibold text-midnight truncate hover:underline underline-offset-2"
-                title="View profile"
-              >
-                {{ getConversationDisplayName(activeConversation) }}
-              </router-link>
-              <p v-else class="text-sm font-semibold text-midnight truncate">
-                {{ getConversationDisplayName(activeConversation) }}
-              </p>
+              <div class="flex min-w-0 items-center gap-2">
+                <router-link
+                  v-if="peerProfileLink"
+                  :to="peerProfileLink"
+                  class="block text-sm font-semibold text-midnight truncate hover:underline underline-offset-2"
+                  title="View profile"
+                >
+                  {{ getConversationDisplayName(activeConversation) }}
+                </router-link>
+                <p v-else class="text-sm font-semibold text-midnight truncate">
+                  {{ getConversationDisplayName(activeConversation) }}
+                </p>
+                <ProviderBadge v-if="!isGroupChat" :badge="activeConversation.other_participant?.badge" />
+              </div>
               <p class="flex items-center gap-1.5 text-xs truncate" :class="peerIsOnline ? 'text-emerald-600' : 'text-slate-500'">
                 <template v-if="!isGroupChat">{{ peerPresenceLabel }}</template>
                 <template v-if="activeConversation.job_title">
@@ -491,6 +493,7 @@
           <p v-else class="mt-3 text-base font-semibold text-midnight truncate">
             {{ getConversationDisplayName(activeConversation) }}
           </p>
+          <ProviderBadge v-if="!isGroupChat" :badge="activeConversation.other_participant?.badge" class="mt-1.5" />
           <p v-if="activeConversation.other_participant?.email && !isGroupChat" class="mt-0.5 text-xs text-slate-500 truncate">
             {{ activeConversation.other_participant.email }}
           </p>
@@ -517,9 +520,7 @@
                 New
               </router-link>
             </div>
-            <div v-if="peerContractsLoading" class="space-y-2">
-              <div v-for="i in 2" :key="i" class="h-12 rounded-lg bg-slate-100 animate-pulse" />
-            </div>
+            <SkeletonList v-if="peerContractsLoading" :rows="2" avatar="none" :divided="false" row-class="px-2 py-2" />
             <ul v-else-if="peerContractsPage.length" class="-mx-2">
               <li v-for="c in peerContractsPage" :key="c.id">
                 <router-link
@@ -529,7 +530,7 @@
                   <p class="text-sm font-medium text-midnight truncate">{{ c.title || c.job_title || 'Contract' }}</p>
                   <div class="mt-0.5 flex items-center justify-between gap-2 text-xs">
                     <span class="text-slate-500 capitalize">{{ c.status?.replace(/_/g, ' ').toLowerCase() }}</span>
-                    <span class="font-medium text-slate-700">${{ Number(c.total_amount || 0).toLocaleString() }}</span>
+                    <span class="font-medium text-slate-700">{{ c.payment_schedule === 'HOURLY' && c.hourly_rate != null ? `$${Number(c.hourly_rate).toLocaleString()}/hr` : `$${Number(c.total_amount || 0).toLocaleString()}` }}</span>
                   </div>
                 </router-link>
               </li>
@@ -618,7 +619,10 @@
                   rounded-class="rounded-full"
                   text-class="text-xs"
                 />
-                <p class="min-w-0 flex-1 truncate text-sm font-medium text-midnight">{{ getConversationDisplayName(conv) }}</p>
+                <p class="flex min-w-0 flex-1 items-center gap-1.5">
+                  <span class="truncate text-sm font-medium text-midnight">{{ getConversationDisplayName(conv) }}</span>
+                  <ProviderBadge :badge="conv.other_participant?.badge" compact />
+                </p>
                 <span v-if="forwardedTo.has(conv.id)" class="flex items-center gap-1 text-xs font-semibold text-emerald-600">
                   <span class="material-symbols-outlined text-[16px]">check</span>Sent
                 </span>
@@ -665,9 +669,7 @@
             />
           </div>
           <div class="max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/50 divide-y divide-slate-200">
-            <div v-if="peopleLoading" class="py-8 flex justify-center">
-              <span class="material-symbols-outlined animate-spin text-amber">refresh</span>
-            </div>
+            <SkeletonList v-if="peopleLoading" :rows="3" avatar-class="size-9" row-class="bg-white px-3 py-2.5" />
             <p v-else-if="!peopleResults.length" class="py-8 text-center text-sm text-slate-500">
               {{ peopleQuery.trim() ? 'No people found' : 'Type to search providers' }}
             </p>
@@ -687,7 +689,10 @@
                 fallback-class="bg-midnight text-white"
               />
               <div class="min-w-0">
-                <p class="text-sm font-semibold text-midnight truncate">{{ person.full_name }}</p>
+                <p class="flex min-w-0 items-center gap-1.5">
+                  <span class="text-sm font-semibold text-midnight truncate">{{ person.full_name }}</span>
+                  <ProviderBadge :badge="person.badge" compact />
+                </p>
                 <p class="text-xs text-slate-500 truncate">{{ person.location || 'Provider' }}</p>
               </div>
             </button>
@@ -752,9 +757,7 @@
             </span>
           </div>
           <div class="max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/50 divide-y divide-slate-200">
-            <div v-if="groupPeopleLoading" class="py-6 flex justify-center">
-              <span class="material-symbols-outlined animate-spin text-amber">refresh</span>
-            </div>
+            <SkeletonList v-if="groupPeopleLoading" :rows="3" avatar-class="size-8" row-class="bg-white px-3 py-2.5" />
             <button
               v-for="person in groupPeopleResults"
               :key="person.user_id"
@@ -769,7 +772,10 @@
                 text-class="text-xs"
                 fallback-class="bg-midnight text-white"
               />
-              <p class="text-sm font-medium text-midnight truncate flex-1">{{ person.full_name }}</p>
+              <p class="flex min-w-0 flex-1 items-center gap-1.5">
+                <span class="text-sm font-medium text-midnight truncate">{{ person.full_name }}</span>
+                <ProviderBadge :badge="person.badge" compact />
+              </p>
               <span
                 class="material-symbols-outlined text-[18px]"
                 :class="isGroupSelected(person.user_id) ? 'text-amber' : 'text-slate-400'"
@@ -802,6 +808,8 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import ProviderBadge from '@/components/ProviderBadge.vue'
+import SkeletonList from '@/components/skeleton/SkeletonList.vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { onClickOutside } from '@vueuse/core'
 import { toast } from 'vue-sonner'

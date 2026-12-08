@@ -77,6 +77,7 @@ class RatingListCreateView(generics.ListCreateAPIView):
             'New review',
             f'You received a {rating.score}-star review.',
             link=link,
+            category='REVIEW',
             actor_id=str(self.request.user.id),
         )
 

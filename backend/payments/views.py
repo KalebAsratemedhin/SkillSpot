@@ -31,7 +31,7 @@ class PaymentListCreateView(generics.ListCreateAPIView):
 
     def get_queryset(self):
         user = self.request.user
-        queryset = Payment.objects.all()
+        queryset = Payment.objects.select_related('payer__profile__provider_profile', 'recipient__profile__provider_profile')
 
         # Filter by user role
         if self.request.user.user_type in ['CLIENT', 'BOTH']:
@@ -93,7 +93,7 @@ class PaymentDetailView(generics.RetrieveAPIView):
         user = self.request.user
         return Payment.objects.filter(
             models.Q(payer=user) | models.Q(recipient=user)
-        )
+        ).select_related('payer__profile__provider_profile', 'recipient__profile__provider_profile')
 
 
 class CreateStripePaymentIntentView(generics.GenericAPIView):
@@ -798,6 +798,14 @@ def stripe_webhook(request):
                     stripe_event_id=event.get('id'),
                     details={'error': data.get('last_payment_error', {})}
                 )
+                enqueue_in_app_notification(
+                    str(payment.payer_id),
+                    'Payment failed',
+                    f'Your payment of {payment.amount} {payment.currency or "USD"} for '
+                    f'"{payment.contract.title}" did not go through. Please try again.',
+                    link=f'/contracts/{payment.contract_id}/',
+                    category='PAYMENT',
+                )
 
         elif event_type == 'charge.refunded':
             charge_id = data.get('id')
@@ -814,6 +822,15 @@ def stripe_webhook(request):
                     stripe_event_id=event.get('id'),
                     details={'refund_id': payment.stripe_refund_id}
                 )
+                for user_id in {payment.payer_id, payment.recipient_id}:
+                    enqueue_in_app_notification(
+                        str(user_id),
+                        'Payment refunded',
+                        f'A payment of {payment.amount} {payment.currency or "USD"} for '
+                        f'"{payment.contract.title}" was refunded.',
+                        link=f'/contracts/{payment.contract_id}/',
+                        category='PAYMENT',
+                    )
 
     except Exception as e:
         # Log the error (in production, use proper logging)

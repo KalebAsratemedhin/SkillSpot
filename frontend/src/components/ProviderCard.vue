@@ -35,6 +35,7 @@
               title="Verified"
             >verified</span>
           </h3>
+          <ProviderBadge v-if="provider.badge" :badge="provider.badge" class="mt-1.5" />
           <p class="mt-0.5 truncate text-sm text-slate-500">
             {{ provider.location || 'Location not set' }}
           </p>
@@ -89,6 +90,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import ProviderBadge from '@/components/ProviderBadge.vue'
 import type { PublicProvider } from '@/services/profiles'
 import UserAvatar from '@/components/UserAvatar.vue'
 

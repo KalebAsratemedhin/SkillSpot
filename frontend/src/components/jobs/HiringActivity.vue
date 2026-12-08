@@ -16,21 +16,20 @@
         </button>
       </div>
       <div class="ml-auto flex items-center gap-2">
-        <select
-          v-model="sort"
-          class="h-8 rounded-lg border border-slate-200 bg-white pl-2.5 pr-7 text-xs font-medium text-slate-600 outline-none focus:border-slate-400"
-          aria-label="Sort"
-        >
-          <option value="recent">Most recent</option>
-          <option value="price">Lowest price</option>
-        </select>
+        <Select :model-value="sort" @update:model-value="(v: string) => (sort = v as 'recent' | 'price')">
+          <SelectTrigger class="h-8 w-36 px-2.5 text-xs" aria-label="Sort">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="recent">Most recent</SelectItem>
+            <SelectItem value="price">Lowest price</SelectItem>
+          </SelectContent>
+        </Select>
         <slot name="actions" />
       </div>
     </div>
 
-    <div v-if="loading && !candidates.length" class="py-14 text-center">
-      <span class="material-symbols-outlined animate-spin text-2xl text-slate-300">progress_activity</span>
-    </div>
+    <SkeletonList v-if="loading && !candidates.length" :rows="4" row-class="px-4 py-3.5 md:px-5" />
 
     <div v-else-if="!visible.length" class="px-5 py-14 text-center">
       <span class="material-symbols-outlined text-3xl text-slate-300">group</span>
@@ -70,7 +69,10 @@
             </div>
             <div class="min-w-0 flex-1">
               <div class="flex items-baseline justify-between gap-2">
-                <p class="truncate text-sm font-semibold text-midnight">{{ c.name }}</p>
+                <p class="flex min-w-0 items-center gap-1.5">
+                  <span class="truncate text-sm font-semibold text-midnight">{{ c.name }}</span>
+                  <ProviderBadge :badge="c.badge" compact />
+                </p>
                 <span v-if="c.price != null" class="shrink-0 text-sm font-semibold tabular-nums text-midnight">
                   {{ money(c.price) }}<span v-if="hourly" class="text-xs font-normal text-slate-400">/hr</span>
                 </span>
@@ -114,6 +116,7 @@
               <p class="flex items-center gap-1 text-lg font-semibold text-midnight">
                 <span class="truncate">{{ selected.name }}</span>
                 <span v-if="profile.verified" class="material-symbols-outlined icon-fill text-[18px] text-sky-500" title="Verified">verified</span>
+                <ProviderBadge :badge="selected.badge" class="ml-1" />
               </p>
               <p class="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-500">
                 <span v-if="profile.location">{{ profile.location }}</span>
@@ -221,6 +224,9 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
+import ProviderBadge from '@/components/ProviderBadge.vue'
+import type { ProviderBadgeCode } from '@/services/profiles'
+import SkeletonList from '@/components/skeleton/SkeletonList.vue'
 import { useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { useJobsStore } from '@/stores/jobs'
@@ -229,6 +235,7 @@ import type { JobApplication, JobInvitation } from '@/services/jobs'
 import { profilesService } from '@/services/profiles'
 import UserAvatar from '@/components/UserAvatar.vue'
 import Button from '@/components/ui/Button.vue'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 export type ActivityFilter = 'all' | 'new' | 'invited' | 'interview' | 'closed'
 type Stage = 'new' | 'invited' | 'interview' | 'closed'
@@ -239,6 +246,7 @@ interface Candidate {
   providerId: string
   name: string
   avatar: string | null
+  badge: ProviderBadgeCode | null
   price: number | null
   letter: string
   date: string
@@ -295,6 +303,7 @@ const candidates = computed((): Candidate[] => {
       providerId: pid,
       name: a.provider_summary?.full_name || a.provider_name || a.provider_email || 'Provider',
       avatar: a.provider_summary?.avatar ?? null,
+      badge: a.provider_summary?.badge ?? null,
       price: a.proposed_rate != null ? Number(a.proposed_rate) : null,
       letter: a.cover_letter || '',
       date: a.applied_at || a.created_at,
@@ -312,6 +321,7 @@ const candidates = computed((): Candidate[] => {
       providerId: pid,
       name: i.provider_name || i.provider_email || 'Provider',
       avatar: i.provider_avatar ?? null,
+      badge: i.provider_badge ?? null,
       price: null,
       letter: i.message || '',
       date: i.invited_at || i.created_at || '',

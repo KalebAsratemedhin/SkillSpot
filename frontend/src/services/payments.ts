@@ -1,3 +1,4 @@
+import type { ProviderBadgeCode } from './profiles'
 import api from './api'
 import { AxiosResponse } from 'axios'
 
@@ -30,7 +31,7 @@ export interface Payment {
   time_entry_date?: string | null
   /** 'out' = you paid it; 'in' = you received it. */
   direction?: 'in' | 'out'
-  counterpart?: { id: string; name: string; avatar: string | null } | null
+  counterpart?: { id: string; name: string; avatar: string | null; badge?: ProviderBadgeCode | null } | null
   stripe_charge_id?: string
 }
 

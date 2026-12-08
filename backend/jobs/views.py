@@ -2,11 +2,11 @@ from rest_framework import generics, permissions, status, filters
 from rest_framework.exceptions import PermissionDenied, NotFound
 from rest_framework.response import Response
 from django.contrib.auth import get_user_model
-from django.core.cache import cache
-from django.db.models import Case, IntegerField, Prefetch, Q, Value, When
+from django.db.models import Case, Count, IntegerField, OuterRef, Prefetch, Q, Subquery, Value, When
+from django.db.models.functions import Coalesce
 from django.http import Http404
 from django.utils import timezone
-from skillspot.cache_utils import job_list_cache_key, JOB_LIST_TIMEOUT
+from skillspot import cache as rc
 from messaging.services import ensure_conversation_between
 from notifications.tasks import enqueue_in_app_notification
 from .models import Job, JobApplication, JobInvitation
@@ -17,14 +17,36 @@ from .serializers import (
     JobApplicationCreateSerializer,
     JobInvitationSerializer,
     JobInvitationCreateSerializer,
+    my_application_payload,
 )
 
 User = get_user_model()
 
 
+def _application_count(**filters):
+    """Correlated subquery: no joins, so it cannot disturb search filters or DISTINCT."""
+    counts = (
+        JobApplication.objects.filter(job=OuterRef('pk'), **filters)
+        .order_by()
+        .values('job')
+        .annotate(n=Count('id'))
+        .values('n')
+    )
+    return Coalesce(Subquery(counts, output_field=IntegerField()), Value(0))
+
+
 def _job_queryset(user):
-    """Jobs with client profile, skills, and the requester's own applications prefetched."""
-    qs = Job.objects.select_related('client__profile').prefetch_related('required_skills')
+    """Jobs with client profile, skills, application counts, and the requester's own applications."""
+    qs = (
+        Job.objects.select_related('client__profile')
+        .prefetch_related('required_skills')
+        .annotate(
+            _applications_count=_application_count(),
+            _accepted_applications_count=_application_count(
+                status=JobApplication.ApplicationStatus.ACCEPTED,
+            ),
+        )
+    )
     if user is not None and getattr(user, 'is_authenticated', False):
         qs = qs.prefetch_related(
             Prefetch(
@@ -47,6 +69,33 @@ def _parse_skill_ids(request):
             ids.remove(raw)
             ids.extend(part.strip() for part in raw.split(',') if part.strip())
     return [s for s in ids if s]
+
+
+def _overlay_my_applications(request, jobs):
+    """
+    Fill in the per-user my_application field on job payloads served from the
+    shared cache: one query for the whole page, and only for providers.
+    """
+    for job in jobs:
+        job['my_application'] = None
+    user = request.user
+    if not getattr(user, 'is_authenticated', False) or user.user_type not in ('PROVIDER', 'BOTH'):
+        return
+    ids = [job['id'] for job in jobs if str(job.get('client')) != str(user.id)]
+    if not ids:
+        return
+    mine = {
+        str(app.job_id): app
+        for app in JobApplication.objects.filter(provider=user, job_id__in=ids)
+    }
+    for job in jobs:
+        app = mine.get(str(job['id']))
+        if app is not None:
+            job['my_application'] = my_application_payload(app)
+
+
+def _cached_response(data, hit):
+    return Response(data, headers={rc.CACHE_HEADER: 'HIT' if hit else 'MISS'})
 
 
 def _search_query(request):
@@ -165,15 +214,26 @@ class JobListCreateView(generics.ListCreateAPIView):
             and getattr(request.user, 'is_authenticated', False)
             and request.user.user_type in ['CLIENT', 'BOTH']
         )
-        if is_my_jobs:
+        excludes_own = (
+            request.query_params.get('exclude_applied') in ('1', 'true', 'True', 'yes')
+            and getattr(request.user, 'is_authenticated', False)
+        )
+        if is_my_jobs or excludes_own:
+            # Results themselves differ per user: not shareable.
             return super().list(request, *args, **kwargs)
-        key = job_list_cache_key(request)
-        data = cache.get(key)
-        if data is not None:
-            return Response(data)
-        response = super().list(request, *args, **kwargs)
-        cache.set(key, response.data, timeout=JOB_LIST_TIMEOUT)
-        return response
+
+        key = rc.list_key(rc.JOBS, request)
+        data = rc.get(key)
+        hit = data is not None
+        if not hit:
+            data = super().list(request, *args, **kwargs).data
+        jobs = data['results'] if isinstance(data, dict) else data
+        if not hit:
+            for job in jobs:
+                job['my_application'] = None  # per-user: never stored in the shared entry
+            rc.store(key, data, rc.TTL[rc.JOBS])
+        _overlay_my_applications(request, jobs)
+        return _cached_response(data, hit)
 
     def perform_create(self, serializer):
         serializer.save(client=self.request.user)
@@ -211,6 +271,19 @@ class JobDetailView(generics.RetrieveUpdateDestroyAPIView):
         if self.request.method in ['PUT', 'PATCH']:
             return JobCreateSerializer
         return JobSerializer
+
+    def retrieve(self, request, *args, **kwargs):
+        key = rc.job_detail_key(kwargs['id'], request)
+        data = rc.get(key)
+        hit = data is not None
+        if not hit:
+            data = super().retrieve(request, *args, **kwargs).data
+            # Drafts are owner-only; never put them in a shared cache.
+            if data.get('status') != Job.JobStatus.DRAFT:
+                cached = dict(data, my_application=None)
+                rc.store(key, cached, rc.TTL['job_detail'])
+        _overlay_my_applications(request, [data])
+        return _cached_response(data, hit)
 
     def destroy(self, request, *args, **kwargs):
         job = self.get_object()
@@ -250,6 +323,7 @@ class JobCloseView(generics.GenericAPIView):
                     'Job completed',
                     f'Job "{job.title}" has been marked as completed.',
                     link=f'/jobs/{job.id}/',
+                    category='JOB',
                     actor_id=str(request.user.id),
                 )
             return Response(
@@ -344,6 +418,7 @@ class JobApplicationListCreateView(generics.ListCreateAPIView):
             'New application',
             f'Someone applied to your job: {job.title}',
             link=f'/jobs/{job.id}/',
+            category='JOB',
             actor_id=str(self.request.user.id),
         )
 
@@ -392,6 +467,7 @@ class JobApplicationDetailView(generics.RetrieveUpdateDestroyAPIView):
                         'Application accepted',
                         f'Your application for "{application.job.title}" was accepted.',
                         link=f'/jobs/{application.job_id}/',
+                        category='JOB',
                         actor_id=str(request.user.id),
                     )
                 return Response(
@@ -424,7 +500,7 @@ class JobInvitationListCreateView(generics.ListCreateAPIView):
         job_id = self.request.query_params.get('job')
         if job_id:
             qs = qs.filter(job_id=job_id)
-        return qs.select_related('job', 'client', 'provider', 'client__profile', 'provider__profile').prefetch_related('job__required_skills')
+        return qs.select_related('job', 'client', 'provider', 'client__profile', 'provider__profile__provider_profile').prefetch_related('job__required_skills')
 
     def get_serializer_class(self):
         if self.request.method == 'POST':
@@ -443,6 +519,7 @@ class JobInvitationListCreateView(generics.ListCreateAPIView):
             'Job invitation',
             f'You were invited to apply for "{invitation.job.title}".',
             link=f'/jobs/{invitation.job_id}/',
+            category='JOB',
             actor_id=str(self.request.user.id),
         )
 class JobInvitationDetailView(generics.RetrieveUpdateDestroyAPIView):

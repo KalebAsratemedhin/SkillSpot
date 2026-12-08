@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from profiles.badges import badge_of
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from .models import Payment, PaymentTransaction
@@ -76,6 +77,7 @@ class PaymentSerializer(serializers.ModelSerializer):
             'id': str(other.id),
             'name': (profile.full_name if profile and profile.full_name else other.email),
             'avatar': _absolute_avatar(self.context.get('request'), profile) if profile else None,
+            'badge': badge_of(other),
         }
 
     def get_recipient_name(self, obj):

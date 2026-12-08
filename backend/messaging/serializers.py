@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from profiles.badges import badge_of
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from .models import Conversation, Message, MessageAttachment
@@ -245,6 +246,7 @@ class ConversationSerializer(serializers.ModelSerializer):
                 'email': other.email,
                 'name': profile.full_name if profile and profile.full_name else other.email,
                 'avatar': _absolute_avatar(request, profile) if profile else None,
+                'badge': badge_of(other),
                 'is_online': presence['is_online'],
                 'last_seen_at': presence['last_seen_at'],
             }

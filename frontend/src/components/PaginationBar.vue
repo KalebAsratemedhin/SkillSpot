@@ -11,7 +11,7 @@
       >
         <SelectTrigger
           :class="[
-            'w-[5.5rem] h-9 rounded-lg text-sm font-medium',
+            'w-[5.5rem] h-9',
             triggerClass,
           ]"
         >
@@ -22,7 +22,7 @@
             v-for="size in resolvedPageSizeOptions"
             :key="size"
             :value="String(size)"
-            :class="['rounded-lg cursor-pointer', itemClass]"
+            :class="itemClass"
           >
             {{ size }}
           </SelectItem>
@@ -99,23 +99,19 @@ const labelClass = computed(() =>
   isDark.value ? 'text-slate-400' : 'text-slate-600'
 )
 
-/** `!text-*` wins over SelectTrigger’s default `text-white` (invisible on white). */
+/** Shared Select design on light surfaces; a dark skin of it on dark ones. */
 const triggerClass = computed(() =>
-  isDark.value
-    ? 'border-white/10 bg-white/5 !text-slate-200 hover:!text-slate-200 focus:ring-amber/40'
-    : 'border-slate-200 bg-white !text-slate-900 hover:!text-slate-900 hover:bg-slate-50 focus:ring-amber/20'
+  isDark.value ? 'border-white/10 bg-white/5 text-slate-200 hover:border-white/20 data-[state=open]:border-white/30' : ''
 )
 
 const contentClass = computed(() =>
-  isDark.value
-    ? 'rounded-xl border border-white/10 bg-midnight text-slate-200'
-    : 'rounded-xl border border-slate-200 bg-white text-slate-900'
+  isDark.value ? 'border-white/10 bg-midnight text-slate-200' : ''
 )
 
 const itemClass = computed(() =>
   isDark.value
-    ? 'text-slate-200 focus:bg-white/10 focus:text-white data-[highlighted]:bg-white/10 data-[highlighted]:text-white data-[state=checked]:text-white'
-    : 'focus:bg-slate-100 focus:text-slate-900 data-[highlighted]:bg-slate-100 data-[highlighted]:text-slate-900'
+    ? 'text-slate-300 data-[highlighted]:bg-white/10 data-[highlighted]:text-white data-[state=checked]:text-white'
+    : ''
 )
 
 const buttonClass = computed(() =>

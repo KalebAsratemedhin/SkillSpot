@@ -4,30 +4,42 @@ import {
   notificationsService,
   type NotificationItem,
   type PaginatedNotifications,
+  type Section,
+  type SectionCounts,
 } from '@/services/notifications'
 
 type NotificationCreatedFrame = {
   type: 'notification_created'
   notification: NotificationItem
   unread_count: number
+  sections?: SectionCounts
 }
 
 type NotificationUpdatedFrame = {
   type: 'notification_updated'
   notification: NotificationItem
   unread_count: number
+  sections?: SectionCounts
 }
 
 type NotificationsReadFrame = {
   type: 'notifications_read'
   marked?: number
   unread_count: number
+  sections?: SectionCounts
+}
+
+/** Another tab (or this one) opened a section. */
+type SectionsSeenFrame = {
+  type: 'sections_seen'
+  sections: SectionCounts
 }
 
 export type NotificationInboxFrame =
   | NotificationCreatedFrame
   | NotificationUpdatedFrame
   | NotificationsReadFrame
+  | SectionsSeenFrame
 
 export const useNotificationsStore = defineStore('notifications', () => {
   const list = ref<NotificationItem[]>([])
@@ -36,6 +48,44 @@ export const useNotificationsStore = defineStore('notifications', () => {
   const error = ref<string | null>(null)
   /** Prefer server push count over counting a partial local page. */
   const serverUnreadCount = ref<number | null>(null)
+
+  /** New contract/payment activity since the user last opened that page. */
+  const sections = ref<SectionCounts>({ contracts: 0, payments: 0 })
+  const sectionsLoaded = ref(false)
+  const seenInFlight = new Set<Section>()
+
+  function setSections(next?: Partial<SectionCounts> | null) {
+    if (!next) return
+    sections.value = {
+      contracts: Math.max(0, Number(next.contracts) || 0),
+      payments: Math.max(0, Number(next.payments) || 0),
+    }
+    sectionsLoaded.value = true
+  }
+
+  async function fetchSections() {
+    try {
+      const { data } = await notificationsService.sections()
+      setSections(data)
+    } catch {
+      // dots are a nicety; stay quiet
+    }
+  }
+
+  /** Clear a section's dot (optimistic; the server confirms and tells other tabs). */
+  async function markSectionSeen(section: Section) {
+    if (seenInFlight.has(section)) return
+    seenInFlight.add(section)
+    sections.value = { ...sections.value, [section]: 0 }
+    try {
+      const { data } = await notificationsService.markSectionSeen(section)
+      setSections(data)
+    } catch {
+      // next fetch will reconcile
+    } finally {
+      seenInFlight.delete(section)
+    }
+  }
 
   const unreadCount = computed(() => {
     if (serverUnreadCount.value != null) return serverUnreadCount.value
@@ -91,6 +141,8 @@ export const useNotificationsStore = defineStore('notifications', () => {
   /** Inbox WS frames: notification_created | notification_updated | notifications_read */
   function handleInboxFrame(frame: NotificationInboxFrame) {
     if (!frame?.type) return
+    if ('sections' in frame) setSections(frame.sections)
+    if (frame.type === 'sections_seen') return
     if (frame.type === 'notification_created') {
       prependNotification(frame.notification)
       setUnreadFromServer(frame.unread_count)
@@ -149,6 +201,8 @@ export const useNotificationsStore = defineStore('notifications', () => {
     totalCount.value = 0
     serverUnreadCount.value = null
     error.value = null
+    sections.value = { contracts: 0, payments: 0 }
+    sectionsLoaded.value = false
   }
 
   return {
@@ -158,6 +212,10 @@ export const useNotificationsStore = defineStore('notifications', () => {
     error,
     unreadCount,
     serverUnreadCount,
+    sections,
+    sectionsLoaded,
+    fetchSections,
+    markSectionSeen,
     fetchNotifications,
     markRead,
     markAllRead,

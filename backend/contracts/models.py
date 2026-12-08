@@ -64,7 +64,7 @@ class Contract(models.Model):
         max_digits=10,
         decimal_places=2,
         validators=[MinValueValidator(0)],
-        help_text=_('Total contract amount (fixed price) or cap (hourly)')
+        help_text=_('Total contract amount (fixed price); 0 for hourly contracts')
     )
     class PaymentSchedule(models.TextChoices):
         FIXED = 'FIXED', _('Fixed Price')

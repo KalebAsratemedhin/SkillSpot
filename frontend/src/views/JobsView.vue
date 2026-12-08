@@ -215,19 +215,19 @@
             <div class="flex items-center gap-3 sm:ml-auto">
               <p v-if="isJobTab" class="text-sm text-slate-500 whitespace-nowrap">{{ resultsLabel }}</p>
               <Select v-model="ordering">
-                <SelectTrigger :class="[selectTriggerClass, 'h-9 w-44']">
+                <SelectTrigger class="h-9 w-44">
                   <SelectValue placeholder="Best match" />
                 </SelectTrigger>
-                <SelectContent :class="selectContentClass">
-                  <SelectItem value="relevance" :class="selectItemClass">Best match</SelectItem>
+                <SelectContent>
+                  <SelectItem value="relevance">Best match</SelectItem>
                   <template v-if="isJobTab">
-                    <SelectItem value="-created_at" :class="selectItemClass">Newest</SelectItem>
-                    <SelectItem value="-budget_max" :class="selectItemClass">Highest budget</SelectItem>
+                    <SelectItem value="-created_at">Newest</SelectItem>
+                    <SelectItem value="-budget_max">Highest budget</SelectItem>
                   </template>
                   <template v-else>
-                    <SelectItem value="-rating" :class="selectItemClass">Top rated</SelectItem>
-                    <SelectItem value="hourly_rate" :class="selectItemClass">Rate: low to high</SelectItem>
-                    <SelectItem value="-hourly_rate" :class="selectItemClass">Rate: high to low</SelectItem>
+                    <SelectItem value="-rating">Top rated</SelectItem>
+                    <SelectItem value="hourly_rate">Rate: low to high</SelectItem>
+                    <SelectItem value="-hourly_rate">Rate: high to low</SelectItem>
                   </template>
                 </SelectContent>
               </Select>
@@ -236,24 +236,31 @@
 
           <!-- First load: skeletons -->
           <div v-if="loading && !hasResults">
-            <div v-if="isJobTab" class="space-y-3">
-              <div v-for="i in 4" :key="i" class="rounded-xl border border-slate-200 bg-white p-5 md:p-6 animate-pulse">
-                <div class="h-5 w-2/3 bg-slate-200 rounded-lg mb-3" />
-                <div class="flex gap-3 mb-3">
-                  <div class="h-3 w-24 bg-slate-200 rounded" />
-                  <div class="h-3 w-32 bg-slate-200 rounded" />
+            <div v-if="isJobTab" role="status" aria-label="Loading" class="space-y-3">
+              <div v-for="i in 4" :key="i" class="rounded-xl border border-slate-200 bg-white p-5 md:p-6">
+                <Skeleton class="mb-3 h-5 w-2/3 rounded-lg" />
+                <div class="mb-4 flex gap-3">
+                  <Skeleton class="w-24" />
+                  <Skeleton class="w-32" />
                 </div>
-                <SectionLoader :lines="2" compact />
+                <div class="space-y-2.5">
+                  <Skeleton class="w-[92%]" />
+                  <Skeleton class="w-3/5" />
+                </div>
+                <div class="mt-4 flex gap-2">
+                  <Skeleton class="h-6 w-16 rounded-lg" />
+                  <Skeleton class="h-6 w-20 rounded-lg" />
+                </div>
               </div>
             </div>
-            <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div v-for="i in 4" :key="i" class="rounded-xl border border-slate-200 bg-white p-5 animate-pulse">
+            <div v-else role="status" aria-label="Loading" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div v-for="i in 4" :key="i" class="rounded-xl border border-slate-200 bg-white p-5">
                 <div class="flex gap-4">
-                  <div class="size-14 rounded-xl bg-slate-200 shrink-0" />
+                  <Skeleton shape="block" class="size-14 shrink-0" />
                   <div class="flex-1 space-y-2">
-                    <div class="h-4 w-2/3 bg-slate-200 rounded" />
-                    <div class="h-3 w-1/3 bg-slate-200 rounded" />
-                    <div class="h-3 w-1/2 bg-slate-200 rounded mt-2" />
+                    <Skeleton class="h-4 w-2/3" />
+                    <Skeleton class="w-1/3" />
+                    <Skeleton class="mt-2 w-1/2" />
                   </div>
                 </div>
               </div>
@@ -333,7 +340,7 @@ import { useAuthStore } from '@/stores/auth'
 import { jobAddressText, jobsService, type Job } from '@/services/jobs'
 import { profilesService, type PublicProvider, type Tag } from '@/services/profiles'
 import AppLayout from '@/components/AppLayout.vue'
-import SectionLoader from '@/components/SectionLoader.vue'
+import Skeleton from '@/components/skeleton/Skeleton.vue'
 import JobCard from '@/components/JobCard.vue'
 import ProviderCard from '@/components/ProviderCard.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
@@ -346,11 +353,6 @@ type JobsTab = 'jobs' | 'mine' | 'providers'
 type JobListTab = Exclude<JobsTab, 'providers'>
 
 /** Light overrides — Select defaults are dark (`text-white`), invisible on white triggers. */
-const selectTriggerClass =
-  'w-full h-10 rounded-lg border-slate-200 bg-white text-slate-900 hover:bg-slate-50 focus:ring-amber/20'
-const selectContentClass = 'rounded-lg border border-slate-200 bg-white text-slate-900'
-const selectItemClass =
-  'focus:bg-slate-100 focus:text-slate-900 data-[highlighted]:bg-slate-100 data-[highlighted]:text-slate-900'
 const filterLabelClass = 'text-xs font-semibold text-slate-500 mb-2'
 const numberInputClass =
   'w-full h-10 px-3 rounded-lg border border-slate-200 text-sm text-midnight outline-none focus:border-slate-400'

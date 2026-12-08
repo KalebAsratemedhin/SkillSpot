@@ -382,6 +382,13 @@ if REDIS_URL.startswith('redis://') or REDIS_URL.startswith('rediss://'):
             'LOCATION': REDIS_URL,
             'KEY_PREFIX': CACHE_KEY_PREFIX,
             'TIMEOUT': CACHE_DEFAULT_TIMEOUT,
+            # Short timeouts: skillspot.cache treats errors as misses, so a slow or
+            # unreachable Redis costs at most ~this much per request, not a hang.
+            'OPTIONS': {
+                'socket_connect_timeout': config('CACHE_CONNECT_TIMEOUT', default=0.5, cast=float),
+                'socket_timeout': config('CACHE_SOCKET_TIMEOUT', default=0.5, cast=float),
+                'health_check_interval': 30,
+            },
         }
     }
 else:

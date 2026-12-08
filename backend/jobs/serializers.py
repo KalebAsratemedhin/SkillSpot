@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from profiles.badges import badge_of
 from django.contrib.auth import get_user_model
 from .models import Job, JobApplication, JobInvitation
 from profiles.models import Tag
@@ -54,6 +55,23 @@ def _apply_location_attrs(attrs, location_data):
     if 'longitude' in location_data:
         attrs['longitude'] = location_data.get('longitude')
     return attrs
+
+
+def my_application_payload(application):
+    """The requesting provider's own application, as shown on a job (or None)."""
+    if application is None:
+        return None
+    return {
+        'id': str(application.id),
+        'status': application.status,
+        'cover_letter': application.cover_letter or '',
+        'proposed_rate': (
+            str(application.proposed_rate)
+            if application.proposed_rate is not None
+            else None
+        ),
+        'applied_at': application.applied_at,
+    }
 
 
 class JobSerializer(serializers.ModelSerializer):
@@ -181,25 +199,18 @@ class JobSerializer(serializers.ModelSerializer):
             else:
                 application = obj.applications.filter(provider=user).first()
 
-        if application is None:
-            return None
-
-        return {
-            'id': str(application.id),
-            'status': application.status,
-            'cover_letter': application.cover_letter or '',
-            'proposed_rate': (
-                str(application.proposed_rate)
-                if application.proposed_rate is not None
-                else None
-            ),
-            'applied_at': application.applied_at,
-        }
+        return my_application_payload(application)
 
     def get_applications_count(self, obj):
+        annotated = getattr(obj, '_applications_count', None)
+        if annotated is not None:
+            return annotated
         return obj.applications.count()
 
     def get_accepted_applications_count(self, obj):
+        annotated = getattr(obj, '_accepted_applications_count', None)
+        if annotated is not None:
+            return annotated
         return obj.applications.filter(status=JobApplication.ApplicationStatus.ACCEPTED).count()
 
     def get_activity_summary(self, obj):
@@ -327,18 +338,10 @@ class JobApplicationSerializer(serializers.ModelSerializer):
                 if provider_profile.hourly_rate is not None
                 else None
             )
-            avg = provider_profile.average_rating
-            if avg is not None and float(avg) > 0:
-                rating_avg = float(avg)
-            stats = Rating.calculate_average_rating(
-                provider,
-                rating_type=Rating.RatingType.CLIENT_TO_PROVIDER,
-            )
-            rating_count = stats['count'] or 0
-            if rating_count == 0:
-                rating_avg = None
-            elif rating_avg is None:
-                rating_avg = stats['average']
+            # Stored stats (kept current by Rating.save/delete): no per-row query.
+            rating_count = provider_profile.rating_count or 0
+            if rating_count:
+                rating_avg = float(provider_profile.average_rating)
 
         return {
             'user_id': str(provider.id),
@@ -347,6 +350,7 @@ class JobApplicationSerializer(serializers.ModelSerializer):
             'location': location,
             'hourly_rate': hourly_rate,
             'is_verified': is_verified,
+            'badge': badge_of(provider),
             'rating': {
                 'average': rating_avg,
                 'count': rating_count,
@@ -405,6 +409,7 @@ class JobInvitationSerializer(serializers.ModelSerializer):
     job_title = serializers.CharField(source='job.title', read_only=True, allow_null=True)
     client_avatar = serializers.SerializerMethodField()
     provider_avatar = serializers.SerializerMethodField()
+    provider_badge = serializers.SerializerMethodField()
     job_summary = serializers.SerializerMethodField()
 
     class Meta:
@@ -412,7 +417,7 @@ class JobInvitationSerializer(serializers.ModelSerializer):
         fields = (
             'id', 'job', 'job_title', 'job_summary', 'client', 'client_email', 'client_name',
             'client_avatar', 'provider', 'provider_email', 'provider_name', 'provider_avatar',
-            'message', 'status', 'invited_at', 'responded_at'
+            'provider_badge', 'message', 'status', 'invited_at', 'responded_at'
         )
         read_only_fields = ('id', 'client', 'status', 'invited_at', 'responded_at')
 
@@ -435,6 +440,9 @@ class JobInvitationSerializer(serializers.ModelSerializer):
 
     def get_provider_avatar(self, obj):
         return self._avatar(obj.provider)
+
+    def get_provider_badge(self, obj):
+        return badge_of(obj.provider)
 
     def get_job_summary(self, obj):
         """Enough of the job to render an invitation card without fetching the job."""

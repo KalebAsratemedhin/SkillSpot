@@ -31,8 +31,8 @@ class ConversationListCreateView(generics.ListCreateAPIView):
         ).select_related(
             'participant1',
             'participant2',
-            'participant1__profile',
-            'participant2__profile',
+            'participant1__profile__provider_profile',
+            'participant2__profile__provider_profile',
             'job',
             'last_message_sender',
         )
@@ -87,8 +87,8 @@ class ConversationDetailView(generics.RetrieveAPIView):
         ).select_related(
             'participant1',
             'participant2',
-            'participant1__profile',
-            'participant2__profile',
+            'participant1__profile__provider_profile',
+            'participant2__profile__provider_profile',
             'job',
             'last_message_sender',
         )

@@ -507,7 +507,8 @@ export const useMessagingStore = defineStore('messaging', () => {
             if (
               type === 'notification_created' ||
               type === 'notification_updated' ||
-              type === 'notifications_read'
+              type === 'notifications_read' ||
+              type === 'sections_seen'
             ) {
               useNotificationsStore().handleInboxFrame(
                 data as unknown as NotificationInboxFrame

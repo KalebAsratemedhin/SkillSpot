@@ -55,6 +55,9 @@ export interface Experience {
   updated_at: string
 }
 
+/** Earned from client reviews; rules live in backend profiles/badges.py. */
+export type ProviderBadgeCode = 'TOP_RATED_PLUS' | 'TOP_RATED' | 'RISING_TALENT'
+
 export interface ServiceProviderProfile {
   id: string
   profile: Profile | string
@@ -70,6 +73,8 @@ export interface ServiceProviderProfile {
   portfolio_visibility?: boolean
   total_jobs_completed?: number
   average_rating?: number
+  rating_count?: number
+  badge?: ProviderBadgeCode | ''
   total_earnings?: number
   experiences?: Experience[]
   created_at: string
@@ -99,6 +104,7 @@ export interface PublicProvider {
   is_verified: boolean
   rating: ProviderRating
   member_since: string
+  badge: ProviderBadgeCode | null
 }
 
 export interface ProviderWorkReview {

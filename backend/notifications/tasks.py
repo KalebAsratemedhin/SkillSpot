@@ -28,6 +28,7 @@ def send_in_app_notification(
     message='',
     link='',
     actor_id=None,
+    category='GENERAL',
 ):
     """
     Create an in-app notification for a user, then push to their inbox socket.
@@ -46,6 +47,7 @@ def send_in_app_notification(
         message=message or '',
         link=link or '',
         actor=actor,
+        category=category or Notification.Category.GENERAL,
     )
     try:
         broadcast_notification_created(notification)
@@ -64,6 +66,7 @@ def enqueue_in_app_notification(
     message='',
     link='',
     actor_id=None,
+    category='GENERAL',
 ):
     """
     Queue a notification via Celery. If the broker is unreachable, create it
@@ -75,6 +78,7 @@ def enqueue_in_app_notification(
         'message': message,
         'link': link,
         'actor_id': actor_id,
+        'category': str(category),
     }
     try:
         send_in_app_notification.delay(**kwargs)

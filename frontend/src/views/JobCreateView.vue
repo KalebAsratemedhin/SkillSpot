@@ -18,10 +18,7 @@
         </p>
       </div>
 
-      <div v-if="pageLoading" class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div class="rounded-2xl border border-slate-200 bg-white px-6"><SectionLoader :lines="10" /></div>
-        <div class="hidden lg:block rounded-2xl border border-slate-200 bg-white px-6"><SectionLoader :lines="5" /></div>
-      </div>
+      <SkeletonPage v-if="pageLoading" :header="false" :lines="10" />
 
       <form
         v-else
@@ -303,7 +300,7 @@ import { searchPlaces, reversePlace, type GeoHit } from '@/lib/geocode'
 import { jobAddressText, jobCoordinates, jobsService, roundJobCoord, type Job } from '@/services/jobs'
 import { toast } from 'vue-sonner'
 import AppLayout from '@/components/AppLayout.vue'
-import SectionLoader from '@/components/SectionLoader.vue'
+import SkeletonPage from '@/components/skeleton/SkeletonPage.vue'
 import LocationMap from '@/components/LocationMap.vue'
 import JobCard from '@/components/JobCard.vue'
 import AutocompleteInput, { type Suggestion } from '@/components/AutocompleteInput.vue'

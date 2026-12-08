@@ -19,7 +19,10 @@
           />
           <div class="min-w-0 leading-tight">
             <p class="text-xs text-slate-500">Paying</p>
-            <p class="truncate font-semibold text-midnight">{{ providerName }}</p>
+            <p class="flex min-w-0 items-center gap-1.5">
+              <span class="truncate font-semibold text-midnight">{{ providerName }}</span>
+              <ProviderBadge :badge="contract.provider_badge" compact />
+            </p>
           </div>
         </div>
         <p class="mt-5 text-[2.5rem] font-bold leading-none tracking-tight tabular-nums text-midnight">{{ money(item?.amount ?? 0) }}</p>
@@ -69,6 +72,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import ProviderBadge from '@/components/ProviderBadge.vue'
 import { toast } from 'vue-sonner'
 import type { Contract, ContractMilestone, TimeEntry } from '@/services/contracts'
 import { paymentsService } from '@/services/payments'

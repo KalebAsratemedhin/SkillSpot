@@ -3,11 +3,12 @@
     <div class="mx-auto w-full max-w-[1200px] px-4 md:px-6 lg:px-10 py-6 md:py-10 space-y-6">
       <!-- ===== Header ===== -->
       <section class="rounded-2xl border border-slate-200 bg-white p-5 md:p-8">
-        <div v-if="headerLoading" class="flex flex-col sm:flex-row items-center sm:items-start gap-6 animate-pulse">
-          <div class="size-24 md:size-28 rounded-full bg-slate-200 shrink-0" />
-          <div class="flex-1 w-full space-y-3">
-            <div class="h-8 bg-slate-200 rounded-lg w-1/2 mx-auto sm:mx-0" />
-            <div class="h-4 bg-slate-200 rounded w-1/3 mx-auto sm:mx-0" />
+        <div v-if="headerLoading" role="status" aria-label="Loading" class="flex flex-col sm:flex-row items-center sm:items-start gap-6">
+          <Skeleton shape="circle" class="size-24 md:size-28 shrink-0" />
+          <div class="flex-1 w-full space-y-3 pt-2">
+            <Skeleton class="h-7 rounded-lg w-1/2 mx-auto sm:mx-0" />
+            <Skeleton class="h-4 w-1/3 mx-auto sm:mx-0" />
+            <Skeleton class="w-1/4 mx-auto sm:mx-0" />
           </div>
         </div>
         <div v-else class="flex flex-col sm:flex-row items-center sm:items-start gap-5 md:gap-7">
@@ -43,6 +44,7 @@
                 class="material-symbols-outlined icon-fill text-amber text-2xl"
                 title="Verified"
               >verified</span>
+              <ProviderBadge v-if="isProviderSide" :badge="profilesStore.providerProfile?.badge" size="md" />
             </div>
             <div class="mt-2 flex flex-wrap items-center justify-center sm:justify-start gap-x-4 gap-y-1.5 text-sm text-slate-500">
               <span class="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
@@ -120,8 +122,8 @@
                 <p class="text-xs text-slate-500 mt-0.5">Skills clients can find and hire you for.</p>
               </div>
             </div>
-            <div v-if="providerSectionsLoading">
-              <SectionLoader :lines="2" compact />
+            <div v-if="providerSectionsLoading" role="status" aria-label="Loading" class="flex flex-wrap gap-2 py-1">
+              <Skeleton v-for="(w, i) in ['w-20', 'w-28', 'w-16', 'w-24', 'w-20']" :key="i" :class="`h-8 rounded-lg ${w}`" />
             </div>
             <template v-else>
               <div v-if="providerSkills.length" class="flex flex-wrap gap-2 mb-4">
@@ -169,9 +171,7 @@
                 <span class="material-symbols-outlined text-[18px]">add</span>Add
               </button>
             </div>
-            <div v-if="providerSectionsLoading">
-              <SectionLoader :lines="4" compact />
-            </div>
+            <SkeletonList v-if="providerSectionsLoading" :rows="2" avatar="square" :lines="3" :divided="false" row-class="py-2" />
             <ol v-else-if="experienceList.length">
               <li
                 v-for="(exp, index) in experienceList"
@@ -224,9 +224,7 @@
               <h2 :class="cardTitleClass">{{ isProviderSide ? 'Work history' : 'Hiring history' }}</h2>
               <router-link to="/contracts" :class="linkButtonClass">All contracts</router-link>
             </div>
-            <div v-if="profileContractsLoading">
-              <SectionLoader :lines="4" compact />
-            </div>
+            <SkeletonList v-if="profileContractsLoading" :rows="3" avatar="none" trailing row-class="py-3.5" />
             <div v-else-if="profileContractsList.length === 0" class="py-6 text-center">
               <p class="text-sm text-slate-500">
                 {{ isProviderSide ? 'No contracts yet. Apply to jobs to get hired.' : 'No contracts yet. Post a job to start hiring.' }}
@@ -250,7 +248,7 @@
                     </p>
                   </div>
                   <div class="shrink-0 text-right">
-                    <p class="text-sm font-semibold text-midnight">{{ formatMoney(c.total_amount) }}</p>
+                    <p class="text-sm font-semibold text-midnight">{{ c.payment_schedule === 'HOURLY' && c.hourly_rate != null ? `${formatMoney(c.hourly_rate)}/hr` : formatMoney(c.total_amount) }}</p>
                     <span class="mt-1 inline-block rounded-md px-2 py-0.5 text-[11px] font-semibold" :class="contractStatusClass(c.status)">
                       {{ contractStatusLabel(c.status) }}
                     </span>
@@ -314,7 +312,7 @@
           <section :class="cardClass">
             <h2 :class="[cardTitleClass, 'mb-4']">{{ isProviderSide ? 'Payouts' : 'Payments' }}</h2>
             <template v-if="isProviderSide">
-              <SectionLoader v-if="stripeConnectLoading" :lines="2" compact />
+              <SkeletonText v-if="stripeConnectLoading" :lines="2" compact />
               <template v-else-if="stripeConnectStatus?.has_account">
                 <div class="flex items-start gap-3">
                   <span
@@ -422,6 +420,13 @@
       </div>
     </div>
 
+    <AvatarCropDialog
+      v-model:open="showAvatarCrop"
+      :file="avatarSource"
+      :saving="uploadingAvatar"
+      @confirm="onAvatarCropped"
+    />
+
     <!-- Edit profile -->
     <Dialog v-model:open="showEditProfile">
       <DialogContent class="sm:max-w-[520px] max-h-[90vh] overflow-y-auto">
@@ -519,11 +524,17 @@
           <div class="grid grid-cols-2 gap-4">
             <FormField :error="expErrors.start_date">
               <Label class="text-slate-700">Start date</Label>
-              <Input v-model="expForm.start_date" type="date" :class="inputClass" required />
+              <DatePicker v-model="expForm.start_date" :max="todayIso" :clearable="false" :error="expErrors.start_date" placeholder="Start date" />
             </FormField>
             <FormField :error="expErrors.end_date">
               <Label class="text-slate-700">End date</Label>
-              <Input v-model="expForm.end_date" type="date" :class="inputClass" :disabled="expForm.is_current" />
+              <DatePicker
+                v-model="expForm.end_date"
+                :min="expForm.start_date"
+                :disabled="expForm.is_current"
+                :error="expErrors.end_date"
+                :placeholder="expForm.is_current ? 'Present' : 'End date'"
+              />
             </FormField>
           </div>
           <label class="flex items-center gap-2 cursor-pointer">
@@ -553,7 +564,12 @@ import { contractsService, type Contract } from '@/services/contracts'
 import { paymentsService, type StripeConnectStatus } from '@/services/payments'
 import { formatMoney } from '@/lib/utils'
 import AppLayout from '@/components/AppLayout.vue'
-import SectionLoader from '@/components/SectionLoader.vue'
+import ProviderBadge from '@/components/ProviderBadge.vue'
+import AvatarCropDialog from '@/components/AvatarCropDialog.vue'
+import DatePicker from '@/components/ui/DatePicker.vue'
+import Skeleton from '@/components/skeleton/Skeleton.vue'
+import SkeletonList from '@/components/skeleton/SkeletonList.vue'
+import SkeletonText from '@/components/skeleton/SkeletonText.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import AutocompleteInput, { type Suggestion } from '@/components/AutocompleteInput.vue'
 import Button from '@/components/ui/Button.vue'
@@ -582,6 +598,7 @@ const authStore = useAuthStore()
 const profilesStore = useProfilesStore()
 
 /** BOTH accounts get the provider sections too. */
+const todayIso = new Date().toLocaleDateString('en-CA') // YYYY-MM-DD in local time
 const isProviderSide = computed(() => authStore.isProvider || authStore.user?.user_type === 'BOTH')
 
 const roleLabel = computed(() => {
@@ -977,22 +994,40 @@ function triggerAvatarUpload() {
   avatarInputRef.value?.click()
 }
 
-async function onAvatarFileChange(event: Event) {
+const MAX_AVATAR_SOURCE_BYTES = 20 * 1024 * 1024 // the cropped upload itself is ~100 KB
+const avatarSource = ref<File | null>(null)
+const showAvatarCrop = ref(false)
+const uploadingAvatar = ref(false)
+
+/** Picking a file opens the cropper; the cropped result is what gets uploaded. */
+function onAvatarFileChange(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
+  input.value = '' // allow re-picking the same file
   if (!file) return
   if (!file.type.startsWith('image/')) {
     toast.error('Please select an image file')
-    input.value = ''
     return
   }
+  if (file.size > MAX_AVATAR_SOURCE_BYTES) {
+    toast.error('That image is over 20 MB. Please pick a smaller one.')
+    return
+  }
+  avatarSource.value = file
+  showAvatarCrop.value = true
+}
+
+async function onAvatarCropped(file: File) {
+  uploadingAvatar.value = true
   try {
     await profilesStore.uploadAvatar(file)
     toast.success('Profile picture updated')
+    showAvatarCrop.value = false
   } catch {
     toast.error('Failed to upload photo')
+  } finally {
+    uploadingAvatar.value = false
   }
-  input.value = ''
 }
 
 /* ---------- Stripe ---------- */

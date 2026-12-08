@@ -13,6 +13,7 @@ class NotificationSerializer(serializers.ModelSerializer):
             'title',
             'message',
             'link',
+            'category',
             'actor',
             'actor_email',
             'read',

@@ -7,12 +7,19 @@ export interface NotificationItem {
   title: string
   message: string
   link: string
+  category?: NotificationCategory
   actor: string | null
   actor_email?: string | null
   read: boolean
   read_at: string | null
   created_at: string
 }
+
+export type NotificationCategory = 'GENERAL' | 'JOB' | 'CONTRACT' | 'PAYMENT' | 'REVIEW'
+
+/** Header sections that show a "something new" dot. */
+export type Section = 'contracts' | 'payments'
+export type SectionCounts = Record<Section, number>
 
 export interface PaginatedNotifications {
   count: number
@@ -33,6 +40,12 @@ export const notificationsService = {
   },
   markAllRead(): Promise<AxiosResponse<{ marked: number }>> {
     return api.post('/notifications/mark-all-read/')
+  },
+  sections(): Promise<AxiosResponse<SectionCounts>> {
+    return api.get('/notifications/sections/')
+  },
+  markSectionSeen(section: Section): Promise<AxiosResponse<SectionCounts>> {
+    return api.post(`/notifications/sections/${section}/seen/`)
   },
 }
 

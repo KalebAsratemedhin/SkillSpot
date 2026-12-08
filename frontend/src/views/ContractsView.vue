@@ -30,15 +30,8 @@
       </div>
 
       <!-- Loading -->
-      <div v-if="loading && contracts.length === 0" class="rounded-2xl border border-slate-200 bg-white divide-y divide-slate-100">
-        <div v-for="i in 5" :key="i" class="flex items-center gap-4 px-5 py-4 animate-pulse">
-          <div class="size-10 rounded-full bg-slate-200 shrink-0" />
-          <div class="flex-1 space-y-2">
-            <div class="h-4 w-1/2 rounded bg-slate-200" />
-            <div class="h-3 w-1/3 rounded bg-slate-100" />
-          </div>
-          <div class="h-6 w-20 rounded bg-slate-100" />
-        </div>
+      <div v-if="loading && contracts.length === 0" class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <SkeletonList :rows="5" trailing />
       </div>
 
       <!-- Empty -->
@@ -94,9 +87,12 @@
                   />
                   <div class="min-w-0">
                     <p class="font-semibold text-midnight truncate">{{ contractTitle(contract) }}</p>
-                    <p class="text-xs text-slate-500 truncate">
-                      <template v-if="counterpart(contract).name">{{ counterpart(contract).role }} · {{ counterpart(contract).name }} · </template>
-                      {{ formatDate(contract.start_date || contract.created_at) }}
+                    <p class="flex min-w-0 items-center gap-1.5 text-xs text-slate-500">
+                      <span class="truncate">
+                        <template v-if="counterpart(contract).name">{{ counterpart(contract).role }} · {{ counterpart(contract).name }} · </template>
+                        {{ formatDate(contract.start_date || contract.created_at) }}
+                      </span>
+                      <ProviderBadge :badge="counterpart(contract).badge" compact />
                     </p>
                   </div>
                 </div>
@@ -208,6 +204,8 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import ProviderBadge from '@/components/ProviderBadge.vue'
+import SkeletonList from '@/components/skeleton/SkeletonList.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { useAuthStore } from '@/stores/auth'
@@ -283,8 +281,8 @@ function counterpart(contract: Contract) {
   const me = String(authStore.user?.id ?? '')
   const iAmClient = String(contract.client) === me || (String(contract.provider) !== me && authStore.isClient)
   return iAmClient
-    ? { role: 'Provider', name: contract.provider_name || contract.provider_email || '' }
-    : { role: 'Client', name: contract.client_name || contract.client_email || '' }
+    ? { role: 'Provider', name: contract.provider_name || contract.provider_email || '', badge: contract.provider_badge ?? null }
+    : { role: 'Client', name: contract.client_name || contract.client_email || '', badge: null }
 }
 
 function signatureLabel(contract: Contract) {

@@ -4,6 +4,7 @@ from django.db import models
 from django.contrib.auth import get_user_model
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.utils.translation import gettext_lazy as _
+from .badges import Badge, compute_badge
 
 User = get_user_model()
 
@@ -154,6 +155,17 @@ class ServiceProviderProfile(models.Model):
         decimal_places=2,
         default=0.00
     )
+    rating_count = models.PositiveIntegerField(
+        default=0,
+        help_text=_('Number of client reviews (CLIENT_TO_PROVIDER ratings)')
+    )
+    badge = models.CharField(
+        max_length=20,
+        choices=Badge.choices,
+        blank=True,
+        default='',
+        help_text=_('Earned from client reviews; see profiles.badges')
+    )
     # Stripe Connect fields
     stripe_account_id = models.CharField(
         max_length=255,
@@ -186,6 +198,18 @@ class ServiceProviderProfile(models.Model):
     @property
     def user(self):
         return self.profile.user
+
+    def refresh_rating_stats(self):
+        """Recompute average_rating, rating_count and badge from client reviews."""
+        from ratings.models import Rating
+
+        stats = Rating.calculate_average_rating(
+            self.profile.user_id, rating_type=Rating.RatingType.CLIENT_TO_PROVIDER,
+        )
+        self.average_rating = stats['average']
+        self.rating_count = stats['count']
+        self.badge = compute_badge(stats['average'], stats['count'])
+        self.save(update_fields=['average_rating', 'rating_count', 'badge', 'updated_at'])
 
 
 class Experience(models.Model):

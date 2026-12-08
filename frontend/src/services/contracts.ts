@@ -1,3 +1,4 @@
+import type { ProviderBadgeCode } from './profiles'
 import api from './api'
 import { AxiosResponse } from 'axios'
 
@@ -21,6 +22,7 @@ export interface Contract {
   provider: string
   provider_name?: string
   provider_email?: string
+  provider_badge?: ProviderBadgeCode | null
   title?: string
   description?: string
   terms: string
@@ -38,11 +40,23 @@ export interface Contract {
   created_at: string
   milestones?: ContractMilestone[]
   time_entries?: TimeEntry[]
-  completion_percentage?: number
+  /** Approved-but-unpaid work that blocks closing (detail endpoint, ACTIVE contracts only). */
+  outstanding?: ContractOutstanding | null
+  /** null for hourly contracts (open-ended). */
+  completion_percentage?: number | null
   /** FIXED only: sum of milestone amounts */
   milestones_allocated?: number | string | null
   /** FIXED only: total_amount − allocated */
   milestones_remaining?: number | string | null
+}
+
+export interface ContractOutstanding {
+  amount: string
+  milestones: { id: string; title: string; amount: string }[]
+  time_entries: number
+  hours: string
+  /** A payment for some of it is in flight; closing waits for it to clear. */
+  processing: boolean
 }
 
 export interface TimeEntry {
@@ -84,7 +98,7 @@ export interface ContractSignature {
   signed_at?: string
 }
 
-/** Payload for creating a contract (backend: provider_id, job?, job_application?, title, description, terms, total_amount, currency, payment_schedule, hourly_rate?, start_date, end_date?) */
+/** Payload for creating a contract (backend: provider_id, job?, job_application?, title, description, terms, total_amount (FIXED only), currency, payment_schedule, hourly_rate (HOURLY only), start_date, end_date?) */
 export interface CreateContractPayload {
   provider_id: string
   job?: string
@@ -92,7 +106,8 @@ export interface CreateContractPayload {
   title: string
   description: string
   terms: string
-  total_amount: number
+  /** FIXED only; hourly contracts have no total. */
+  total_amount?: number
   currency?: string
   payment_schedule?: PaymentSchedule
   hourly_rate?: number | null

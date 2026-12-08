@@ -5,7 +5,7 @@
     :class="cn(buttonVariants({ variant, size }), props.class)"
     @click="$emit('click', $event)"
   >
-    <span v-if="loading" class="material-symbols-outlined animate-spin">refresh</span>
+    <span v-if="loading" class="material-symbols-outlined animate-spin text-[18px]">progress_activity</span>
     <slot />
   </button>
 </template>

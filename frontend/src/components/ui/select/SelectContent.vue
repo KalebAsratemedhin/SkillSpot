@@ -3,6 +3,8 @@
     <SelectContent
       :class="resolvedClass"
       :position="position"
+      :side-offset="position === 'popper' ? 6 : undefined"
+      :collision-padding="12"
     >
       <SelectViewport class="p-1">
         <slot />
@@ -17,9 +19,11 @@ import type { ClassValue } from 'clsx'
 import { SelectPortal, SelectContent, SelectViewport } from 'radix-vue'
 import { cn } from '@/lib/utils'
 
-defineProps<{ position?: 'item-aligned' | 'popper' }>()
+/** Opens below the trigger (popper), at least as wide as it, like every other dropdown. */
+withDefaults(defineProps<{ position?: 'item-aligned' | 'popper' }>(), { position: 'popper' })
 defineOptions({ inheritAttrs: false })
 const attrs = useAttrs()
-const baseClass = 'relative z-50 max-h-96 min-w-[8rem] overflow-hidden rounded-xl border border-slate-200 bg-white text-midnight shadow-lg data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2'
+const baseClass =
+  'popover-pop relative z-[60] max-h-80 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-xl border border-slate-200 bg-white text-midnight shadow-[0_16px_40px_-16px_rgba(10,17,40,0.25)]'
 const resolvedClass = computed(() => cn(baseClass, (attrs.class ?? '') as ClassValue))
 </script>

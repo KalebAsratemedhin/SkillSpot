@@ -194,3 +194,46 @@
   .text-gradient-amber { animation: none; }
   .btn-shine::after { display: none; }
 }
+
+/* ---------- Loading skeletons (components/skeleton/*) ----------
+   One tone everywhere. The highlight is viewport-anchored (background-attachment: fixed),
+   so a single sweep passes across every block on screen together instead of each
+   block shimmering on its own. */
+.skeleton {
+  background-color: rgb(226 232 240 / 0.75);
+  background-image: linear-gradient(
+    100deg,
+    transparent 40%,
+    rgb(255 255 255 / 0.6) 50%,
+    transparent 60%
+  );
+  background-size: 200vw 100%;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+  animation: skeleton-sweep 1.6s linear infinite;
+}
+
+@keyframes skeleton-sweep {
+  from { background-position: 150vw 0; }
+  to { background-position: -50vw 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    background-image: none;
+    animation: none;
+  }
+}
+
+/* Popover/dropdown entrance (DatePicker, Select). */
+.popover-pop[data-state='open'] {
+  animation: popover-pop 140ms cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: var(--radix-popover-content-transform-origin, var(--radix-select-content-transform-origin, top));
+}
+@keyframes popover-pop {
+  from { opacity: 0; transform: translateY(-4px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .popover-pop[data-state='open'] { animation: none; }
+}

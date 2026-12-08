@@ -10,18 +10,7 @@
       </router-link>
 
       <!-- Loading -->
-      <div v-if="loading && !provider" class="space-y-6 animate-pulse">
-        <div class="rounded-2xl border border-slate-200 bg-white p-8 flex gap-6">
-          <div class="size-28 rounded-full bg-slate-200 shrink-0" />
-          <div class="flex-1 space-y-3">
-            <div class="h-8 bg-slate-200 rounded-lg w-1/2" />
-            <div class="h-4 bg-slate-200 rounded w-1/3" />
-          </div>
-        </div>
-        <div class="rounded-2xl border border-slate-200 bg-white px-6">
-          <SectionLoader :lines="5" />
-        </div>
-      </div>
+      <SkeletonPage v-if="loading && !provider" avatar />
 
       <!-- Not found -->
       <div v-else-if="!provider" class="rounded-2xl border border-dashed border-slate-300 bg-white py-16 text-center">
@@ -51,6 +40,7 @@
                   {{ provider.full_name || 'Service provider' }}
                 </h1>
                 <span v-if="provider.is_verified" class="material-symbols-outlined icon-fill text-amber text-2xl" title="Verified">verified</span>
+                <ProviderBadge :badge="provider.badge" size="md" />
               </div>
               <p v-if="displaySkills.length" class="mt-1 text-slate-600">
                 {{ displaySkills.slice(0, 3).map((s) => s.name).join(' · ') }}
@@ -235,6 +225,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import ProviderBadge from '@/components/ProviderBadge.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { useAuthStore } from '@/stores/auth'
@@ -246,7 +237,7 @@ import {
   type ProviderWorkItem,
 } from '@/services/profiles'
 import AppLayout from '@/components/AppLayout.vue'
-import SectionLoader from '@/components/SectionLoader.vue'
+import SkeletonPage from '@/components/skeleton/SkeletonPage.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import Button from '@/components/ui/Button.vue'
 

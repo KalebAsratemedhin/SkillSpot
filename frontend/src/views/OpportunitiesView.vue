@@ -68,7 +68,7 @@
             </button>
           </div>
 
-          <div v-if="appsLoading && !validApplications.length" class="rounded-2xl border border-slate-200 bg-white px-6"><SectionLoader :lines="5" /></div>
+          <div v-if="appsLoading && !validApplications.length" class="overflow-hidden rounded-2xl border border-slate-200 bg-white"><SkeletonList :rows="4" avatar="none" :lines="3" trailing row-class="px-5 py-5" /></div>
           <div v-else-if="!filteredProviderApps.length" class="rounded-2xl border border-slate-200 bg-white px-5 py-16 text-center">
             <span class="material-symbols-outlined text-3xl text-slate-300">description</span>
             <p class="mt-1 font-semibold text-midnight">{{ validApplications.length ? 'Nothing here' : 'No proposals yet' }}</p>
@@ -140,7 +140,7 @@
 
         <!-- ============ Invitations ============ -->
         <template v-else>
-          <div v-if="invitesLoading && !validInvitations.length" class="rounded-2xl border border-slate-200 bg-white px-6"><SectionLoader :lines="5" /></div>
+          <div v-if="invitesLoading && !validInvitations.length" class="overflow-hidden rounded-2xl border border-slate-200 bg-white"><SkeletonList :rows="4" avatar="none" :lines="3" trailing row-class="px-5 py-5" /></div>
           <div v-else-if="!validInvitations.length" class="rounded-2xl border border-slate-200 bg-white px-5 py-16 text-center">
             <span class="material-symbols-outlined text-3xl text-slate-300">mail</span>
             <p class="mt-1 font-semibold text-midnight">No invitations yet</p>
@@ -240,7 +240,7 @@ import { useJobsStore } from '@/stores/jobs'
 import { useMessagingStore } from '@/stores/messaging'
 import { jobsService, type Job, type JobApplication, type JobInvitation } from '@/services/jobs'
 import AppLayout from '@/components/AppLayout.vue'
-import SectionLoader from '@/components/SectionLoader.vue'
+import SkeletonList from '@/components/skeleton/SkeletonList.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import Button from '@/components/ui/Button.vue'
 

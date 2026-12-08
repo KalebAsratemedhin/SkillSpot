@@ -3,7 +3,7 @@
     <div class="min-h-[60vh] flex flex-col items-center justify-center px-4 py-12 bg-slate-50">
       <div v-if="isReturn" class="max-w-md w-full text-center space-y-6">
         <div v-if="loading" class="flex flex-col items-center gap-4">
-          <span class="material-symbols-outlined animate-spin text-5xl text-amber">refresh</span>
+          <span class="material-symbols-outlined animate-spin text-5xl text-amber">progress_activity</span>
           <p class="text-slate-600 font-medium">Checking your Stripe account…</p>
         </div>
 

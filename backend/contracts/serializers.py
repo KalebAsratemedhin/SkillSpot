@@ -1,4 +1,6 @@
 from rest_framework import serializers
+from profiles.badges import badge_of
+from .settlement import assert_settled, outstanding, serialize as serialize_outstanding
 from django.contrib.auth import get_user_model
 from django.db.models import Sum
 from django.utils import timezone
@@ -107,6 +109,7 @@ class ContractSerializer(serializers.ModelSerializer):
     client_name = serializers.SerializerMethodField()
     provider_email = serializers.EmailField(source='provider.email', read_only=True)
     provider_name = serializers.SerializerMethodField()
+    provider_badge = serializers.SerializerMethodField()
     job_title = serializers.CharField(source='job.title', read_only=True, allow_null=True)
     milestones = ContractMilestoneSerializer(many=True, read_only=True)
     time_entries = TimeEntrySerializer(many=True, read_only=True)
@@ -115,17 +118,18 @@ class ContractSerializer(serializers.ModelSerializer):
     completion_percentage = serializers.SerializerMethodField()
     milestones_allocated = serializers.SerializerMethodField()
     milestones_remaining = serializers.SerializerMethodField()
+    outstanding = serializers.SerializerMethodField()
 
     class Meta:
         model = Contract
         fields = (
             'id', 'job', 'job_title', 'job_application', 'client', 'client_email',
-            'client_name', 'provider', 'provider_email', 'provider_name',
+            'client_name', 'provider', 'provider_email', 'provider_name', 'provider_badge',
             'title', 'description', 'terms', 'total_amount', 'currency',
             'payment_schedule', 'hourly_rate',
             'start_date', 'end_date', 'status', 'milestones', 'time_entries', 'signatures',
             'is_fully_signed', 'completion_percentage',
-            'milestones_allocated', 'milestones_remaining',
+            'milestones_allocated', 'milestones_remaining', 'outstanding',
             'created_at', 'updated_at', 'signed_at', 'completed_at'
         )
         read_only_fields = (
@@ -142,6 +146,15 @@ class ContractSerializer(serializers.ModelSerializer):
         if hasattr(obj.provider, 'profile') and obj.provider.profile:
             return obj.provider.profile.full_name
         return obj.provider.email
+
+    def get_outstanding(self, obj):
+        """Approved-but-unpaid work blocking close (detail only; None in lists)."""
+        if self.parent is not None or obj.status != Contract.ContractStatus.ACTIVE:
+            return None
+        return serialize_outstanding(outstanding(obj))
+
+    def get_provider_badge(self, obj):
+        return badge_of(obj.provider)
 
     def get_is_fully_signed(self, obj):
         return obj.is_fully_signed()
@@ -161,17 +174,8 @@ class ContractSerializer(serializers.ModelSerializer):
             if paid >= obj.total_amount:
                 return 100
             return 0
-        # Hourly: percentage = (sum of paid time entry amounts) / total_amount * 100
-        paid_sum = obj.time_entries.filter(
-            status=TimeEntry.TimeEntryStatus.PAID
-        ).aggregate(
-            total=Sum('hours')
-        )['total']
-        if paid_sum is None or obj.hourly_rate is None or obj.total_amount == 0:
-            return 0
-        amount_paid = paid_sum * obj.hourly_rate
-        pct = int((amount_paid / obj.total_amount) * 100)
-        return min(100, pct)
+        # Hourly contracts are open-ended (no total), so there is no percentage.
+        return None
 
     def get_milestones_allocated(self, obj):
         if obj.payment_schedule != Contract.PaymentSchedule.FIXED:
@@ -191,6 +195,11 @@ class ContractCreateSerializer(serializers.ModelSerializer):
         default=Contract.PaymentSchedule.FIXED,
     )
     hourly_rate = serializers.DecimalField(
+        max_digits=10, decimal_places=2, required=False, allow_null=True,
+        min_value=0,
+    )
+    # FIXED only; HOURLY contracts are open-ended and store 0.
+    total_amount = serializers.DecimalField(
         max_digits=10, decimal_places=2, required=False, allow_null=True,
         min_value=0,
     )
@@ -262,8 +271,13 @@ class ContractCreateSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({
                     'hourly_rate': 'Hourly rate is required and must be positive for hourly contracts.'
                 })
+            attrs['total_amount'] = 0  # HOURLY contracts have no total
         else:
             attrs['hourly_rate'] = None  # FIXED contracts don't use hourly_rate
+            if attrs.get('total_amount') is None:
+                raise serializers.ValidationError({
+                    'total_amount': 'Total amount is required for fixed-price contracts.'
+                })
 
         return attrs
 
@@ -328,6 +342,10 @@ class ContractUpdateSerializer(serializers.ModelSerializer):
                 })
             if new_schedule == Contract.PaymentSchedule.FIXED:
                 attrs['hourly_rate'] = None
+                if not attrs.get('total_amount', contract.total_amount):
+                    raise serializers.ValidationError({
+                        'total_amount': 'Total amount is required when switching to fixed price.'
+                    })
             elif new_schedule == Contract.PaymentSchedule.HOURLY:
                 rate = attrs.get('hourly_rate', contract.hourly_rate)
                 if rate is None or rate <= 0:
@@ -336,6 +354,8 @@ class ContractUpdateSerializer(serializers.ModelSerializer):
                     })
 
         schedule_after = new_schedule or contract.payment_schedule
+        if schedule_after == Contract.PaymentSchedule.HOURLY:
+            attrs['total_amount'] = 0  # HOURLY contracts have no total
         if 'total_amount' in attrs and schedule_after == Contract.PaymentSchedule.FIXED:
             allocated = milestone_sum(contract)
             if allocated > attrs['total_amount']:
@@ -360,6 +380,8 @@ class ContractUpdateSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({
                     'status': 'Only active contracts can be ended.'
                 })
+            # Approved milestones / approved hours must be paid first.
+            assert_settled(contract)
         return attrs
 
     def update(self, instance, validated_data):

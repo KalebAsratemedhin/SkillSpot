@@ -2,15 +2,8 @@ from rest_framework import generics, permissions, filters
 from rest_framework.parsers import JSONParser, MultiPartParser, FormParser
 from rest_framework.response import Response
 from django.contrib.auth import get_user_model
-from django.core.cache import cache
-from django.db.models import Count, Q, Case, When, IntegerField, Value
-from skillspot.cache_utils import (
-    tags_list_cache_key,
-    invalidate_tags_list,
-    TAGS_LIST_TIMEOUT,
-    provider_list_cache_key,
-    PROVIDER_LIST_TIMEOUT,
-)
+from django.db.models import Q, Case, When, IntegerField, Value
+from skillspot import cache as rc
 from .models import Profile, ServiceProviderProfile, Tag, Experience
 from .serializers import (
     ProfileSerializer,
@@ -21,9 +14,18 @@ from .serializers import (
     PublicProviderListSerializer,
     PublicProviderDetailSerializer,
 )
-from ratings.models import Rating
 
 User = get_user_model()
+
+
+def _cached(key, ttl, build):
+    """Serve response data from cache, or build it, store it and serve it."""
+    data = rc.get(key)
+    hit = data is not None
+    if not hit:
+        data = build().data
+        rc.store(key, data, ttl)
+    return Response(data, headers={rc.CACHE_HEADER: 'HIT' if hit else 'MISS'})
 
 
 def _parse_skill_ids(request):
@@ -46,14 +48,7 @@ def _public_provider_queryset():
         )
         .select_related('profile', 'profile__user')
         .prefetch_related('skills', 'certifications', 'languages', 'experiences')
-        .annotate(
-            rating_count=Count(
-                'profile__user__ratings_received',
-                filter=Q(
-                    profile__user__ratings_received__rating_type=Rating.RatingType.CLIENT_TO_PROVIDER
-                ),
-            )
-        )
+        # rating_count / average_rating / badge are stored on the model (see profiles.badges).
     )
 
 
@@ -132,13 +127,11 @@ class PublicProviderListView(generics.ListAPIView):
         return qs.distinct()
 
     def list(self, request, *args, **kwargs):
-        key = provider_list_cache_key(request)
-        data = cache.get(key)
-        if data is not None:
-            return Response(data)
-        response = super().list(request, *args, **kwargs)
-        cache.set(key, response.data, timeout=PROVIDER_LIST_TIMEOUT)
-        return response
+        # Same payload for every viewer, so one entry per query serves everyone.
+        return _cached(
+            rc.list_key(rc.PROVIDERS, request, shared=True), rc.TTL[rc.PROVIDERS],
+            lambda: super(PublicProviderListView, self).list(request, *args, **kwargs),
+        )
 
 
 class PublicProviderDetailView(generics.RetrieveAPIView):
@@ -150,6 +143,12 @@ class PublicProviderDetailView(generics.RetrieveAPIView):
 
     def get_queryset(self):
         return _public_provider_queryset()
+
+    def retrieve(self, request, *args, **kwargs):
+        return _cached(
+            rc.provider_detail_key(kwargs['user_id']), rc.TTL['provider_detail'],
+            lambda: super(PublicProviderDetailView, self).retrieve(request, *args, **kwargs),
+        )
 
 
 class ProfileDetailView(generics.RetrieveUpdateAPIView):
@@ -194,19 +193,10 @@ class TagListCreateView(generics.ListCreateAPIView):
         return queryset
 
     def list(self, request, *args, **kwargs):
-        if request.method != 'GET':
-            return super().list(request, *args, **kwargs)
-        key = tags_list_cache_key(request)
-        data = cache.get(key)
-        if data is not None:
-            return Response(data)
-        response = super().list(request, *args, **kwargs)
-        cache.set(key, response.data, timeout=TAGS_LIST_TIMEOUT)
-        return response
-
-    def perform_create(self, serializer):
-        serializer.save()
-        invalidate_tags_list()
+        return _cached(
+            rc.list_key(rc.TAGS, request, shared=True), rc.TTL[rc.TAGS],
+            lambda: super(TagListCreateView, self).list(request, *args, **kwargs),
+        )
 
 
 class ExperienceListCreateView(generics.ListCreateAPIView):

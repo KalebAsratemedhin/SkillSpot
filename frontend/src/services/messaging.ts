@@ -1,3 +1,4 @@
+import type { ProviderBadgeCode } from './profiles'
 import api from './api'
 import { AxiosResponse } from 'axios'
 
@@ -28,6 +29,8 @@ export interface Conversation {
     email: string
     name: string
     avatar?: string | null
+    /** Provider badge of the other person (null for clients). */
+    badge?: ProviderBadgeCode | null
     is_online?: boolean
     last_seen_at?: string | null
   }
