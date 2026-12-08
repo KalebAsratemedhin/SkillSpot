@@ -7,6 +7,7 @@ import {
   type Section,
   type SectionCounts,
 } from '@/services/notifications'
+import { invalidateForCategory } from '@/services/httpCache'
 
 type NotificationCreatedFrame = {
   type: 'notification_created'
@@ -144,6 +145,8 @@ export const useNotificationsStore = defineStore('notifications', () => {
     if ('sections' in frame) setSections(frame.sections)
     if (frame.type === 'sections_seen') return
     if (frame.type === 'notification_created') {
+      // Something changed server-side (e.g. a payment landed): drop cached reads for it.
+      invalidateForCategory(frame.notification?.category)
       prependNotification(frame.notification)
       setUnreadFromServer(frame.unread_count)
       return

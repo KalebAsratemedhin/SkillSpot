@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { clearApiCache } from '@/services/httpCache'
 import { ref, computed } from 'vue'
 import { authService, type User, type LoginData, type RegisterData } from '@/services/auth'
 
@@ -68,6 +69,7 @@ export const useAuthStore = defineStore('auth', () => {
       refreshToken.value = null
       localStorage.removeItem('access_token')
       localStorage.removeItem('refresh_token')
+      clearApiCache() // even if the logout request failed
     }
   }
 

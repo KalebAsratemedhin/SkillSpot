@@ -1,14 +1,19 @@
-import axios, { AxiosInstance, InternalAxiosRequestConfig, AxiosResponse } from 'axios'
+import axios, { InternalAxiosRequestConfig, AxiosResponse } from 'axios'
+import { withHttpCache } from './httpCache'
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1'
 
-const api: AxiosInstance = axios.create({
-  baseURL: API_BASE_URL,
-  headers: {
-    'Content-Type': 'application/json',
-    Accept: 'application/json',
-  },
-})
+// GETs are cached in memory (see httpCache.ts); set up before the auth interceptors below.
+const api = withHttpCache(
+  axios.create({
+    baseURL: API_BASE_URL,
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+  }),
+  API_BASE_URL,
+)
 
 api.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
