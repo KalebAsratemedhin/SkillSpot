@@ -1,7 +1,12 @@
 <template>
-  <div :class="['flex flex-col bg-slate-50', isMessagesPage ? 'h-dvh overflow-hidden' : 'min-h-screen']">
+  <div :class="['flex flex-col bg-slate-50', isMessagesPage ? 'h-dvh overflow-hidden' : '']">
     <Header />
-    <main :class="['flex-1', isMessagesPage ? 'min-h-0' : '']">
+    <!--
+      Main is at least a full viewport tall, so the footer always starts below
+      the fold. Content that changes height while loading (skeleton → real data)
+      then can't drag the footer up and down on screen.
+    -->
+    <main :class="isMessagesPage ? 'flex-1 min-h-0' : 'min-h-screen'">
       <slot />
     </main>
     <Footer v-if="!isMessagesPage" />
